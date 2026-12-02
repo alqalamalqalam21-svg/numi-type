@@ -32,5 +32,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NUMI-TYPE-Windows-Installer
-          path: dist/*.exe
+          # .yml + .blockmap are required by electron-updater (auto-update)
+          path: |
+            dist/*.exe
+            dist/*.yml
+            dist/*.blockmap
           if-no-files-found: error

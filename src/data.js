@@ -15,11 +15,25 @@ var EN_LESSONS = [
   { id: 'en-l7', title: 'Lesson 7 — Bottom Row', text: 'zxcv bnm zx cv bn m, z x c v b n m, cab van ban man cab van zinc move box' },
   { id: 'en-l8', title: 'Lesson 8 — Bottom Row Words', text: 'a man can move a box; bananas in a van; come back soon; a brave man never runs' },
   { id: 'en-l9', title: 'Lesson 9 — Capital Letters', text: 'Ali lives in Lahore. Sara works in Karachi. Pakistan is our country. Monday is a busy day.' },
-  { id: 'en-l10', title: 'Lesson 10 — Numbers', text: 'call me at 0321 555 2024. the year 2026 has 365 days. room 204 is on floor 2. i scored 98 marks.' },
+  { id: 'en-l10', title: 'Lesson 10 — Numbers', text: 'Call me at 0321 555 2024. The year 2026 has 365 days. Room 204 is on floor 2. I scored 98 marks.' },
   { id: 'en-l11', title: 'Lesson 11 — Punctuation', text: 'Stop, look, and listen! Is this your book? Yes, it is mine. "Come here," said the teacher. It is Ali\'s pen.' },
   { id: 'en-l12', title: 'Lesson 12 — Sentences', text: 'The quick brown fox jumps over the lazy dog. Typing every day makes your fingers fast and your mind sharp.' },
   { id: 'en-l13', title: 'Lesson 13 — Speed Paragraph', text: 'Good typing is not about rushing. It is about rhythm. Keep your eyes on the text, press each key with the right finger, and never look down at the keyboard.' },
-  { id: 'en-l14', title: 'Lesson 14 — Office Sentences', text: 'Please find the attached file and reply before Friday. The meeting will start at ten in the morning. Kindly update the record and inform the manager.' }
+  { id: 'en-l14', title: 'Lesson 14 — Office Sentences', text: 'Please find the attached file and reply before Friday. The meeting will start at ten in the morning. Kindly update the record and inform the manager.' },
+  { id: 'en-l15', title: 'Lesson 15 — Number Row Drill', text: '1234567890 123 456 789 101 202 303 404 505 606 707 808 909 100 200 300 400 500' },
+  { id: 'en-l16', title: 'Lesson 16 — Numbers in Sentences', text: 'The bus leaves at 8 in the morning. Room 45 is on floor 3. I scored 95 marks in the test. The year 2026 has 365 days and 12 months.' },
+  { id: 'en-l17', title: 'Lesson 17 — All Rows Review', text: 'The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump.' },
+  { id: 'en-l18', title: 'Lesson 18 — Names and Days', text: 'Ali and Sara live in Lahore. Ahmed works in Karachi. Fatima studies in Islamabad. Monday comes before Tuesday, and Friday is a holiday.' },
+  { id: 'en-l19', title: 'Lesson 19 — Commas and Colons', text: 'We need pens, pencils, books, and bags. The list is short: tea, milk, and sugar. Remember: always check your work before you hand it in.' },
+  { id: 'en-l20', title: 'Lesson 20 — Quotes and Questions', text: '"Where is my book?" asked Ali. "It is on the table," said Sara. Can you help me with this sum? Yes, of course I can help you.' },
+  { id: 'en-l21', title: 'Lesson 21 — Common Words 1', text: 'the and for are but not you all any can had her was one our out day get has him his how man new now old see two way who did its let put say she too use that with have this will your one good each were them being other' },
+  { id: 'en-l22', title: 'Lesson 22 — Common Words 2', text: 'about would there their what so up out if more these want way look first also because day use no man find here thing give many well only those tell one very her even back any good woman through us life child work down' },
+  { id: 'en-l23', title: 'Lesson 23 — Proverbs', text: 'Practice makes a person perfect. Slow and steady wins the race. A stitch in time saves nine. Honesty is the best policy in life.' },
+  { id: 'en-l24', title: 'Lesson 24 — Nature Sentences', text: 'The sun rises in the east and sets in the west. Birds fly in the sky and fish swim in the water. We should help the poor and respect our elders.' },
+  { id: 'en-l25', title: 'Lesson 25 — Paragraph: My School', text: 'My school is a place of learning and joy. The teachers are kind and helpful. We study many subjects, play games in the ground, and learn good manners every day.' },
+  { id: 'en-l26', title: 'Lesson 26 — Paragraph: Computers', text: 'Computers have changed our lives. We use them to study, to work, and to talk with friends far away. A fast typist can finish computer work in half the time.' },
+  { id: 'en-l27', title: 'Lesson 27 — A Job Application', text: 'Dear Sir, I am writing to apply for the data entry job. I can type forty words per minute with high accuracy. Please consider my application. Thank you.' },
+  { id: 'en-l28', title: 'Lesson 28 — Final Speed Paragraph', text: 'Typing is a skill that grows with daily practice. Keep your fingers on the home row, look at the screen, and type each word with a steady rhythm. Speed will come with time.' }
 ];
 
 var EN_PARAGRAPHS = [
@@ -44,6 +58,16 @@ var EN_STORIES = [
     { title: 'Chapter 1 — Lost', text: 'Sara reached home and put her hand in her pocket. The house key was gone. She searched her bag twice, then walked back along the road, looking carefully at every step she had taken.' },
     { title: 'Chapter 2 — The Search', text: 'Near the school gate, something shone in the dust. Sara ran forward, but it was only a bottle cap. Her eyes filled with tears. Just then, the school guard called her name and held up a small key.' },
     { title: 'Chapter 3 — Found', text: '"You dropped it this morning," the guard said with a smile. Sara thanked him again and again. That evening she tied the key to a bright red ribbon, so she would never lose it again.' }
+  ]},
+  { id: 'en-s4', title: 'Bilal and the Old Well', chapters: [
+    { title: 'Chapter 1 — The Dry Summer', text: 'It was the hottest summer anyone could remember. The river had dried up, and the only well in the village was old and deep. Every morning Bilal carried two buckets to the well for his family.' },
+    { title: 'Chapter 2 — A Voice Below', text: 'One morning Bilal heard a small voice from inside the well. A baby bird had fallen onto a stone ledge above the water. Bilal tied a rope to the old wheel, held his breath, and slowly climbed down.' },
+    { title: 'Chapter 3 — The Whole Village', text: 'Bilal lifted the bird gently and climbed back up. By the time he reached the top, half the village was waiting. From that day, the people fixed the old well together, and no one ever went to it alone.' }
+  ]},
+  { id: 'en-s5', title: 'The Lost Puppy', chapters: [
+    { title: 'Chapter 1 — Rainy Evening', text: 'On a rainy evening, Hira found a tiny puppy shivering under a bench near her house. It had no collar and its fur was wet. She wrapped it in her scarf and carried it home through the rain.' },
+    { title: 'Chapter 2 — Posters in the Street', text: 'The puppy ate well and slept all night. In the morning Hira made posters with her brother and pasted them on every wall in the street. "Someone must be missing this little friend," she said.' },
+    { title: 'Chapter 3 — A Happy Return', text: 'That evening an old woman knocked on the door with tears in her eyes. The puppy ran to her at once, wagging its tail. She thanked Hira again and again, and every Sunday after that, the puppy came to visit.' }
   ]}
 ];
 
@@ -55,7 +79,9 @@ var UR_LESSONS = [
   { id: 'ur-l5', title: 'Lesson 5 — Ain, Fe, Kaaf Group', text: 'ع غ ف ق ک گ ع غ ف ق ک گ علم قلم کام' },
   { id: 'ur-l6', title: 'Lesson 6 — Meem, Noon, Waw, Ye', text: 'ل م ن و ہ ی ے ل م ن و ہ ی ے نام کام سلام' },
   { id: 'ur-l7', title: 'Lesson 7 — Joined Words', text: 'کتاب پانی محبت دوست علم وقت سکول استاد بازار نماز روزہ' },
-  { id: 'ur-l8', title: 'Lesson 8 — Sentences and Numbers', text: 'میرا نام علی ہے۔ میں سکول جاتا ہوں۔ ایک دو تین چار پانچ۔ پاکستان ہمارا ملک ہے۔' }
+  { id: 'ur-l8', title: 'Lesson 8 — Sentences and Numbers', text: 'میرا نام علی ہے۔ میں سکول جاتا ہوں۔ ایک دو تین چار پانچ۔ پاکستان ہمارا ملک ہے۔' },
+  { id: 'ur-l9', title: 'Lesson 9 — Urdu Punctuation: Comma ، and Question ؟', text: 'تم کہاں جا رہے ہو؟ میں بازار جا رہا ہوں۔ علی، احمد اور سارہ سکول گئے۔ کیا تم نے کھانا کھایا؟ جی، میں نے کھانا کھا لیا۔' },
+  { id: 'ur-l10', title: 'Lesson 10 — Urdu Digits ۰۱۲۳۴۵۶۷۸۹', text: '۰ ۱ ۲ ۳ ۴ ۵ ۶ ۷ ۸ ۹ ۱۰ ۲۰ ۵۰ ۱۰۰ سال ۲۰۲۶ میں میرے پاس ۱۵ کتابیں ہیں۔' }
 ];
 
 var UR_PARAGRAPHS = [

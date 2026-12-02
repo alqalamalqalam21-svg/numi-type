@@ -9,36 +9,113 @@
 <body>
 <div id="app">
   <aside id="sidebar">
-    <div class="logo">NUMI<span>TYPE</span></div>
-    <div class="track-badge" id="trackBadge">Choose a track</div>
+    <div class="brand">
+      <div class="brand-row">
+        <div class="logo-mark" aria-hidden="true">N</div>
+        <div class="brand-text">
+          <div class="logo">NUMI TYPE</div>
+          <div class="brand-sub">Typing Trainer</div>
+        </div>
+        <button id="btnCollapse" class="icon-btn collapse-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6l-6 6 6 6"/><path d="M18 6l-6 6 6 6"/></svg>
+        </button>
+      </div>
+    </div>
     <nav id="mainNav">
-      <button class="nav-btn" data-nav="home">🏠 Home</button>
-      <button class="nav-btn" data-nav="dashboard">📊 Dashboard</button>
-      <button class="nav-btn" data-nav="lessons">📚 Lessons</button>
-      <button class="nav-btn" data-nav="stories">📖 Stories</button>
-      <button class="nav-btn" data-nav="books">📕 Book Library</button>
-      <button class="nav-btn" data-nav="freewrite" id="navFreeWrite">✍️ Free Write</button>
-      <button class="nav-btn" data-nav="speedtest" id="navSpeedTest">⏱️ Speed Test</button>
-      <button class="nav-btn" data-nav="chart" id="navChart">⌨️ Phonetic Chart</button>
-      <button class="nav-btn" data-nav="stats">📈 Statistics</button>
-      <button class="nav-btn" data-nav="settings">⚙️ Settings</button>
+      <div class="nav-group">Main</div>
+      <button class="nav-btn" data-nav="home" title="Home">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/></svg></span>
+        <span class="nav-label">Home</span>
+      </button>
+      <button class="nav-btn" data-nav="dashboard" title="Dashboard">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span>
+        <span class="nav-label">Dashboard</span>
+      </button>
+      <div class="nav-group">Practice</div>
+      <button class="nav-btn" data-nav="lessons" title="Lessons">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+        <span class="nav-label">Lessons</span>
+      </button>
+      <button class="nav-btn" data-nav="stories" title="Stories">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 4.8 7.3 4.2 4 4.2v14c3.3 0 6 .6 8 2.3 2-1.7 4.7-2.3 8-2.3v-14c-3.3 0-6 .6-8 2.3z"/><path d="M12 6.5v14"/></svg></span>
+        <span class="nav-label">Stories</span>
+      </button>
+      <button class="nav-btn" data-nav="books" title="Book Library">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h12.5v17H8z"/><path d="M8 16.5H5.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H8"/></svg></span>
+        <span class="nav-label">Book Library</span>
+      </button>
+      <button class="nav-btn" data-nav="speedtest" id="navSpeedTest" title="Speed Test">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h5"/><path d="M12 8v4.5l3 2"/><circle cx="12" cy="13.5" r="7.5"/></svg></span>
+        <span class="nav-label">Speed Test</span>
+      </button>
+      <div class="nav-group">Tools</div>
+      <button class="nav-btn" data-nav="freewrite" id="navFreeWrite" title="Free Write">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7.5 18.5 3 20l1.5-4.5L16.4 3.6z"/></svg></span>
+        <span class="nav-label">Free Write</span>
+      </button>
+      <button class="nav-btn" data-nav="chart" id="navChart" title="Phonetic Chart">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.9M10.5 10h3M17.1 10H18M6 14h.9M17.1 14H18M9.5 14h5"/></svg></span>
+        <span class="nav-label">Phonetic Chart</span>
+      </button>
+      <button class="nav-btn" data-nav="stats" title="Statistics">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5h17"/><path d="M6.5 20.5v-6M11.5 20.5V5.5M16.5 20.5v-9"/></svg></span>
+        <span class="nav-label">Statistics</span>
+      </button>
+      <div class="nav-group">App</div>
+      <button class="nav-btn" data-nav="help" title="Help">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.2A2.7 2.7 0 1 1 12 12.6V14"/><path d="M12 17.4h.01"/></svg></span>
+        <span class="nav-label">Help</span>
+      </button>
+      <button class="nav-btn" data-nav="settings" title="Settings">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h9M17.5 7.5H20M4 16.5h3M11.5 16.5H20"/><circle cx="15" cy="7.5" r="2.3"/><circle cx="9" cy="16.5" r="2.3"/></svg></span>
+        <span class="nav-label">Settings</span>
+      </button>
     </nav>
-    <div class="sidebar-foot">NUMI TYPE v1.1<br>Works 100% offline</div>
+    <div class="sidebar-foot">NUMI TYPE v1.3<br>Works 100% offline</div>
   </aside>
-  <main id="main">
-    <div id="view"></div>
-  </main>
+  <div id="contentCol">
+    <header id="topbar">
+      <div id="pageTitle">Home</div>
+      <div class="topbar-right">
+        <span class="track-badge" id="trackBadge">Choose a track</span>
+      </div>
+    </header>
+    <main id="main">
+      <div id="view"></div>
+    </main>
+    <footer id="statusbar">
+      <span class="status-left">NUMI TYPE v1.3.0</span>
+      <span class="status-right">
+        <span id="statusTrack">No track selected</span>
+        <span class="status-sep"></span>
+        <span id="statusSave"><span class="save-dot"></span>All changes saved</span>
+      </span>
+    </footer>
+  </div>
 </div>
 
 <!-- Result report modal -->
 <div id="resultModal" class="modal hidden">
   <div class="modal-card">
-    <h2>🎉 Result Report</h2>
+    <h2 class="modal-title">Result Report</h2>
     <div id="resultBody"></div>
     <div class="modal-actions">
-      <button id="btnResultDrill" class="btn gradient">🎯 Practice Weak Keys</button>
-      <button id="btnResultRetry" class="btn">↻ Retry</button>
+      <button id="btnResultNext" class="btn gradient hidden">Next</button>
+      <button id="btnResultDrill" class="btn">Practice Weak Keys</button>
+      <button id="btnResultRetry" class="btn">Retry</button>
       <button id="btnResultClose" class="btn">Save &amp; Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirmation modal (destructive actions) -->
+<div id="confirmModal" class="modal hidden">
+  <div class="modal-card modal-sm">
+    <h2 class="modal-title" id="confirmTitle">Are you sure?</h2>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="modal-actions modal-actions-end">
+      <button id="btnConfirmNo" class="btn">Cancel</button>
+      <button id="btnConfirmYes" class="btn danger-solid">Delete</button>
     </div>
   </div>
 </div>
@@ -47,6 +124,7 @@
 <input id="capture" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Typing capture">
 
 <script src="storage.js"></script>
+<script src="sounds.js"></script>
 <script src="phonetic.js"></script>
 <script src="engine.js"></script>
 <script src="grammar.js"></script>

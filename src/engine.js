@@ -68,6 +68,160 @@ function splitIntoPages(text, wordsPerPage) {
   return pages;
 }
 
-var TypingEngine = { computeStats: computeStats, splitIntoPages: splitIntoPages };
+/* ------------------------------------------------------------------ */
+/* v1.2 — Untypable-character normalisation.                           */
+/* Real books (PDF/Word/web) contain "smart" characters that a plain   */
+/* keyboard cannot produce. If one survives into a reference text, the */
+/* page can NEVER be finished (AUDIT P1-1). normalizeForTyping() maps  */
+/* or removes every such character at import time, for both tracks.    */
+/* The Urdu branch mirrors PhoneticUrdu.normalize() in phonetic.js —   */
+/* the two implementations must agree, and the torture test proves     */
+/* that every surviving character is typable.                          */
+/* ------------------------------------------------------------------ */
+
+var URDU_DIGITS = '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'; // ۰۱۲۳۴۵۶۷۸۹
+
+function normalizeCommon(text) {
+  return String(text == null ? '' : text)
+    .replace(/\uFEFF/g, '')              // BOM
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")  // ‘ ’ ‚ ‛ -> '
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')  // “ ” „ ‟ -> "
+    .replace(/[\u2013\u2014\u2015]/g, '-')        // – — ― -> -
+    .replace(/\u2026/g, '...')           // … -> ...
+    .replace(/\u00A0/g, ' ')             // non-breaking space -> space
+    // PDF ligatures (untypable single glyphs) -> their plain letters
+    .replace(/\uFB00/g, 'ff').replace(/\uFB01/g, 'fi').replace(/\uFB02/g, 'fl')
+    .replace(/\uFB03/g, 'ffi').replace(/\uFB04/g, 'ffl')
+    .replace(/\uFB05/g, 'st').replace(/\uFB06/g, 'st');
+}
+
+function normalizeUrduText(text) {
+  var out = normalizeCommon(text)
+    // Arabic-script variants -> the Urdu code points the phonetic map makes
+    .replace(/\u064A/g, '\u06CC') // ي -> ی
+    .replace(/\u0643/g, '\u06A9') // ك -> ک
+    .replace(/\u0647/g, '\u06C1') // ه -> ہ
+    .replace(/\u0629/g, '\u06C1') // ة -> ہ
+    // Strip Arabic diacritics (zabar/zer/pesh/tanween/shadda/sukoon,
+    // U+064B–U+0652), superscript alef (U+0670) and tatweel (U+0640):
+    // they are not on the phonetic keyboard, so a page containing them
+    // could never be finished.
+    .replace(/[\u0640\u064B-\u0652\u0670]/g, '')
+    // Standalone hamza ء (U+0621) has no key; informal Urdu omits it.
+    .replace(/\u0621/g, '')
+    // Latin punctuation that Urdu mode types differently -> Urdu forms
+    .replace(/\./g, '\u06D4')  // . -> ۔ (Urdu full stop is what '.' types)
+    .replace(/\?/g, '\u061F')  // ? -> ؟
+    .replace(/,/g, '\u060C');  // , -> ،
+  // Digits: in Urdu mode the number keys produce Urdu digits, so both
+  // ASCII digits and Arabic-Indic digits (U+0660–U+0669) become Urdu digits.
+  out = out.replace(/[0-9\u0660-\u0669]/g, function (ch) {
+    var d = ch >= '0' && ch <= '9' ? ch.charCodeAt(0) - 48 : ch.charCodeAt(0) - 0x660;
+    return URDU_DIGITS[d];
+  });
+  return out;
+}
+
+function normalizeForTyping(text, track) {
+  if (track === 'ur') return normalizeUrduText(text);
+  return normalizeCommon(text).replace(/[\u00AB\u00BB]/g, '"'); // « » -> " in English
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.2 — Pass gate (AUDIT P1-2). A session only COUNTS (is recorded   */
+/* in Stats/history) when at least 95% of the reference was typed,     */
+/* and it only PASSES (best recorded, next item unlocked, chapter /    */
+/* page marked done) when it counts AND accuracy is at least 90%.      */
+/* "Finish Now" below 95% is practice only.                            */
+/* ------------------------------------------------------------------ */
+function passGate(typedChars, targetLength, accuracy) {
+  var counted = targetLength > 0 && typedChars >= Math.ceil(targetLength * 0.95);
+  return { counted: counted, passed: counted && accuracy >= 90 };
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.2 — Dashboard stats (AUDIT P1-5): day streak, level, weekly.     */
+/* ------------------------------------------------------------------ */
+function dayKey(ts) {
+  var d = new Date(ts);
+  return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+}
+
+// Consecutive days with >= 1 session, ending today or yesterday.
+function computeStreak(sessionDates, now) {
+  var days = {};
+  (sessionDates || []).forEach(function (ts) { days[dayKey(ts)] = true; });
+  var streak = 0;
+  var cursor = new Date(now);
+  if (!days[dayKey(cursor.getTime())]) {
+    cursor.setDate(cursor.getDate() - 1); // streak may end yesterday
+    if (!days[dayKey(cursor.getTime())]) return 0;
+  }
+  while (days[dayKey(cursor.getTime())]) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+// Every 1000 correct words = one level. Level starts at 1.
+function levelInfo(totalCorrectWords) {
+  var w = Math.max(0, Math.floor(totalCorrectWords || 0));
+  var level = Math.floor(w / 1000) + 1;
+  var into = w % 1000;
+  return { level: level, intoLevel: into, nextAt: 1000, pct: Math.round((into / 1000) * 100) };
+}
+
+// Last 7 days (oldest -> newest) with words + minutes practised per day.
+function weeklyData(sessions, now) {
+  var out = [];
+  var labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (var back = 6; back >= 0; back--) {
+    var d = new Date(now);
+    d.setDate(d.getDate() - back);
+    var key = dayKey(d.getTime());
+    var words = 0, seconds = 0;
+    (sessions || []).forEach(function (s) {
+      if (dayKey(s.date) === key) {
+        words += Math.round((s.correctChars || 0) / 5);
+        seconds += s.seconds || 0;
+      }
+    });
+    out.push({ label: labels[d.getDay()], words: words, minutes: Math.round((seconds / 60) * 10) / 10 });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* v1.2 — Copy-mode grammar notes for the Result Report (AUDIT P2-9):  */
+/* capitals and punctuation the user missed vs the reference text.     */
+/* ------------------------------------------------------------------ */
+function copyModeNotes(target, typed) {
+  target = String(target); typed = String(typed);
+  var caps = {}, punct = {};
+  var n = Math.min(target.length, typed.length);
+  for (var i = 0; i < n; i++) {
+    var t = target[i];
+    if (typed[i] === t) continue;
+    if (t >= 'A' && t <= 'Z') caps[t] = (caps[t] || 0) + 1;
+    else if ('.,!?;:\'"'.indexOf(t) >= 0) punct[t] = (punct[t] || 0) + 1;
+  }
+  function toList(obj) {
+    return Object.keys(obj).map(function (k) { return { char: k, count: obj[k] }; })
+      .sort(function (a, b) { return b.count - a.count; });
+  }
+  return { capitals: toList(caps), punctuation: toList(punct) };
+}
+
+var TypingEngine = {
+  computeStats: computeStats,
+  splitIntoPages: splitIntoPages,
+  normalizeForTyping: normalizeForTyping,
+  passGate: passGate,
+  computeStreak: computeStreak,
+  levelInfo: levelInfo,
+  weeklyData: weeklyData,
+  copyModeNotes: copyModeNotes
+};
 if (typeof module !== 'undefined' && module.exports) module.exports = TypingEngine;
 if (typeof window !== 'undefined') window.TypingEngine = TypingEngine;

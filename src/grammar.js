@@ -68,8 +68,8 @@ function capLike(word, fix) {
 
 function grammarCheck(text) {
   var issues = [];
-  function add(start, end, type, message, fix, explanation) {
-    issues.push({ start: start, end: end, text: text.slice(start, end), type: type, message: message, fix: fix, explanation: explanation });
+  function add(start, end, type, message, fix, explanation, rule) {
+    issues.push({ start: start, end: end, text: text.slice(start, end), type: type, message: message, fix: fix, explanation: explanation, rule: rule || type });
   }
   var m;
 
@@ -80,7 +80,7 @@ function grammarCheck(text) {
     if (MISSPELLINGS[lw] && MISSPELLINGS[lw] !== lw) {
       add(m.index, m.index + w.length, 'Spelling',
         '"' + w + '" is spelled wrong.', capLike(w, MISSPELLINGS[lw]),
-        'The correct spelling is "' + MISSPELLINGS[lw] + '". English spelling must be memorised word by word — this app shows you the right form every time.');
+        'The correct spelling is "' + MISSPELLINGS[lw] + '". English spelling must be memorised word by word — this app shows you the right form every time.', 'Spelling mistakes');
     }
   }
 
@@ -89,7 +89,7 @@ function grammarCheck(text) {
   while ((m = iRe.exec(text)) !== null) {
     var pos = m.index + m[1].length;
     add(pos, pos + 1, 'Grammar', 'The word "i" must be a capital "I".', 'I',
-      'When we write about ourselves, the word "I" is always capital, even in the middle of a sentence.');
+      'When we write about ourselves, the word "I" is always capital, even in the middle of a sentence.', 'Capital I');
   }
 
   // 3) Capital letter at the start of a sentence (start of text + after . ! ?)
@@ -97,21 +97,21 @@ function grammarCheck(text) {
   while ((m = capRe.exec(text)) !== null) {
     var cpos = m.index + m[1].length;
     add(cpos, cpos + 1, 'Capitalisation', 'A sentence must start with a capital letter.', m[2].toUpperCase(),
-      'Every new sentence begins with a capital letter: A–Z, not a–z.');
+      'Every new sentence begins with a capital letter: A–Z, not a–z.', 'Capital letter at sentence start');
   }
 
   // 4) Double spaces
   var dsRe = / {2,}/g;
   while ((m = dsRe.exec(text)) !== null) {
     add(m.index, m.index + m[0].length, 'Spacing', 'Two or more spaces in a row.', ' ',
-      'Use only ONE space between words and after a full stop.');
+      'Use only ONE space between words and after a full stop.', 'Double spaces');
   }
 
   // 5) Repeated word ("the the")
   var rwRe = /\b([A-Za-z]+)(\s+)\1\b/gi;
   while ((m = rwRe.exec(text)) !== null) {
     add(m.index, m.index + m[0].length, 'Grammar', 'The word "' + m[1] + '" is repeated.', m[1],
-      'The same word was typed twice by mistake. Keep it only once.');
+      'The same word was typed twice by mistake. Keep it only once.', 'Repeated word');
   }
 
   // 6) a / an
@@ -120,7 +120,7 @@ function grammarCheck(text) {
     var next = m[2].toLowerCase();
     if (/^[aeiou]/.test(next) && !A_EXCEPTIONS[next]) {
       add(m.index, m.index + m[1].length, 'Grammar', 'Use "an" before a vowel sound.', m[1] === 'A' ? 'An' : 'an',
-        'Use "an" before words starting with a vowel sound (a, e, i, o, u): an apple, an egg. Use "a" before other sounds: a book, a car.');
+        'Use "an" before words starting with a vowel sound (a, e, i, o, u): an apple, an egg. Use "a" before other sounds: a book, a car.', 'a / an');
     }
   }
   var anRe = /\b(an|An)\s+([A-Za-z]+)/g;
@@ -128,7 +128,7 @@ function grammarCheck(text) {
     var nx = m[2].toLowerCase();
     if (!/^[aeiou]/.test(nx) && !AN_EXCEPTIONS[nx]) {
       add(m.index, m.index + m[1].length, 'Grammar', 'Use "a" before a consonant sound.', m[1] === 'An' ? 'A' : 'a',
-        'Use "a" before words starting with a consonant sound: a book, a teacher. Use "an" only before vowel sounds.');
+        'Use "a" before words starting with a consonant sound: a book, a teacher. Use "an" only before vowel sounds.', 'a / an');
     }
   }
 
@@ -158,9 +158,25 @@ function grammarCheck(text) {
     c.re.lastIndex = 0;
     while ((mm = c.re.exec(text)) !== null) {
       var firstWord = mm[0].split(/\s+/)[0];
-      add(mm.index, mm.index + firstWord.length, 'Grammar', c.msg, capLike(firstWord, c.fix), c.why);
+      add(mm.index, mm.index + firstWord.length, 'Grammar', c.msg, capLike(firstWord, c.fix), c.why, 'Word confusion: ' + firstWord.toLowerCase());
     }
   });
+
+  // 8) Missing end punctuation (v1.2): the writing does not end with a
+  // full stop / question mark / exclamation mark. Only checked when the
+  // text has at least 3 words, so short notes are not nagged.
+  var trimmedLen = text.replace(/\s+$/, '').length;
+  var wordCount = (text.match(/\S+/g) || []).length;
+  if (trimmedLen > 0 && wordCount >= 3) {
+    var lastCh = text.charAt(trimmedLen - 1);
+    if (/[A-Za-z0-9]/.test(lastCh)) {
+      add(trimmedLen, trimmedLen, 'Punctuation',
+        'Your writing does not end with a full stop.',
+        '.',
+        'A finished piece of writing ends with a full stop (.), a question mark (?) or an exclamation mark (!). Without one, the last sentence looks unfinished.',
+        'Missing end punctuation');
+    }
+  }
 
   // De-duplicate overlapping issues (keep the first), sort by position.
   issues.sort(function (a, b) { return a.start - b.start; });

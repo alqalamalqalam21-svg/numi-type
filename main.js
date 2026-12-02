@@ -1,49 +1,80 @@
 // NUMI TYPE — Electron main process.
-// Owns the window, the on-disk data file (userData/numitype-data.json) and
-// book-file extraction (.txt/.pdf/.docx) for Book Mode. All other app logic
-// lives in src/.
+// Owns the window, the on-disk data store (userData/numitype-data.json,
+// via lib/datastore.js — atomic writes, .bak backup + recovery, per-key
+// saves), book-file extraction (.txt/.pdf/.docx) and auto-update checks.
+// All other app logic lives in src/.
 const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const extract = require('./lib/extract');
+const { createDataStore } = require('./lib/datastore');
 
 /* ---------------- file-backed data store ---------------- */
-function dataFilePath() {
-  return path.join(app.getPath('userData'), 'numitype-data.json');
+let store = null;
+function getStore() {
+  if (!store) store = createDataStore(app.getPath('userData'));
+  return store;
 }
 
-function readDataFile() {
-  try {
-    const raw = fs.readFileSync(dataFilePath(), 'utf8');
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch (e) {
-    return {}; // first run or unreadable file: start empty (renderer migrates)
-  }
-}
-
-function writeDataFile(json) {
-  const file = dataFilePath();
-  const tmp = file + '.tmp';
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(tmp, String(json), 'utf8');
-  fs.renameSync(tmp, file); // atomic replace: never a half-written data file
-}
-
-// Synchronous load at renderer startup (preload uses sendSync so the app has
-// its data before the first screen renders).
+// Synchronous load at renderer startup (preload uses sendSync so the app
+// has its data before the first screen renders). Returns { data, recovered }.
 ipcMain.on('numi:load-data', (event) => {
-  event.returnValue = readDataFile();
+  try {
+    const res = getStore().load();
+    event.returnValue = { data: res.data, recovered: !!res.recovered };
+  } catch (e) {
+    event.returnValue = { data: {}, recovered: false };
+  }
 });
+// Legacy full-store save (kept for the browser-fallback flush path).
 ipcMain.on('numi:save-data', (event, json) => {
-  try { writeDataFile(json); } catch (e) { /* reported via sync path on unload */ }
+  try { getStore().save(JSON.parse(json)); } catch (e) { /* ignore */ }
 });
 ipcMain.on('numi:save-data-sync', (event, json) => {
-  try { writeDataFile(json); event.returnValue = true; }
+  try { getStore().save(JSON.parse(json)); event.returnValue = true; }
+  catch (e) { event.returnValue = false; }
+});
+// v1.2 per-key saves: only the keys that changed cross IPC and only those
+// keys are merged into the store — typing keystrokes no longer serialise
+// the whole store (books included) on every character.
+ipcMain.on('numi:save-keys', (event, changed) => {
+  try { getStore().saveKeys(changed || {}); } catch (e) { /* ignore */ }
+});
+ipcMain.on('numi:save-keys-sync', (event, changed) => {
+  try { getStore().saveKeys(changed || {}); event.returnValue = true; }
   catch (e) { event.returnValue = false; }
 });
 
+/* ---------------- export / import progress (Settings) ---------------- */
+ipcMain.handle('numi:export-data', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showSaveDialog(win, {
+    title: 'Export NUMI TYPE progress',
+    defaultPath: 'numitype-progress.json',
+    filters: [{ name: 'JSON files', extensions: ['json'] }]
+  });
+  if (result.canceled || !result.filePath) return false;
+  try { getStore().exportTo(result.filePath); return true; }
+  catch (e) { return false; }
+});
+ipcMain.handle('numi:import-data', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Import NUMI TYPE progress',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON files', extensions: ['json'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return { ok: false, canceled: true };
+  try {
+    getStore().importFrom(result.filePaths[0]); // validates + backs up first
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+});
+
 /* ---------------- book file picker + extraction ---------------- */
+const MAX_BOOK_FILE_BYTES = 20 * 1024 * 1024; // 20 MB (AUDIT P2-14)
 ipcMain.handle('numi:pick-and-extract', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const result = await dialog.showOpenDialog(win, {
@@ -56,14 +87,56 @@ ipcMain.handle('numi:pick-and-extract', async (event) => {
   });
   if (result.canceled || !result.filePaths.length) return null;
   const filePath = result.filePaths[0];
+  const name = path.basename(filePath);
   try {
+    const size = fs.statSync(filePath).size;
+    if (size > MAX_BOOK_FILE_BYTES) {
+      return { name: name, text: '', error: 'That file is too large (' +
+        Math.round(size / (1024 * 1024)) + ' MB). The limit for one book file is 20 MB — please split the book into smaller parts.' };
+    }
     const buffer = fs.readFileSync(filePath);
     const text = await extract.extractText(extract.extOf(filePath), buffer);
-    return { name: path.basename(filePath), text };
+    return { name: name, text: text };
   } catch (err) {
-    return { name: path.basename(filePath), text: '', error: String((err && err.message) || err) };
+    return { name: name, text: '', error: String((err && err.message) || err) };
   }
 });
+
+/* ---------------- auto-update (GitHub releases) ---------------- */
+// electron-updater reads the publish config baked in by electron-builder
+// (package.json "build.publish": GitHub alqalamalqalam21-svg/numi-type).
+// Checks run ONLY in the packaged app. NOTE: the repo is currently
+// PRIVATE, and GitHub release auto-update from a private repo needs an
+// access token — so until the repo is public (or a token is provided),
+// update checks simply find nothing / fail quietly. The mechanism is in
+// place either way; nothing is ever downloaded without the user asking.
+let updater = null;
+function setupAutoUpdate(win) {
+  if (!app.isPackaged) return;
+  try {
+    updater = require('electron-updater').autoUpdater;
+  } catch (e) { return; }
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = true;
+  updater.on('update-available', (info) => {
+    if (!win.isDestroyed()) win.webContents.send('numi:update-available', { version: info && info.version });
+  });
+  updater.on('update-downloaded', () => {
+    if (!win.isDestroyed()) win.webContents.send('numi:update-downloaded', {});
+  });
+  updater.on('error', () => { /* offline / private repo / no release: stay silent */ });
+  ipcMain.on('numi:update-check', () => {
+    try { updater.checkForUpdates(); } catch (e) { /* ignore */ }
+  });
+  ipcMain.on('numi:update-download', () => {
+    try { updater.downloadUpdate(); } catch (e) { /* ignore */ }
+  });
+  ipcMain.on('numi:update-install', () => {
+    try { updater.quitAndInstall(); } catch (e) { /* ignore */ }
+  });
+  // One gentle check shortly after startup.
+  setTimeout(() => { try { updater.checkForUpdates(); } catch (e) { /* ignore */ } }, 8000);
+}
 
 /* ---------------- window ---------------- */
 function createWindow() {
@@ -72,7 +145,7 @@ function createWindow() {
     height: 820,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#0C1322',
     title: 'NUMI TYPE',
     icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
@@ -84,11 +157,13 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  setupAutoUpdate(win);
   return win;
 }
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  getStore().load(); // warm the store + run any .bak recovery up front
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

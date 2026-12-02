@@ -110,6 +110,9 @@ ok('EVERY Urdu content string can be typed with the phonetic chart', () => {
   const singles = new Set(), pairs = new Set();
   Object.values(Phonetic.MAP).forEach(v => (v.length === 2 ? pairs : singles).add(v));
   Object.values(Phonetic.PUNCT).forEach(v => singles.add(v));
+  // v1.2 map additions: Urdu digits + identity punctuation keys
+  Object.values(Phonetic.DIGITS || {}).forEach(v => singles.add(v));
+  for (const ch of (Phonetic.IDENTITY || '')) singles.add(ch);
   singles.add(' ');
   const texts = [];
   Data.UR_LESSONS.forEach(l => texts.push(l.text));
