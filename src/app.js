@@ -1,14 +1,18 @@
 /*
  * NUMI TYPE — renderer application.
- * Plain JavaScript, no framework. All state persists in localStorage under
- * the "numitype_" prefix, fully separate per track ('en' | 'ur').
+ * Plain JavaScript, no framework. All state persists under the "numitype_"
+ * prefix, fully separate per track ('en' | 'ur'). Since v1.1 the store is
+ * the file-backed window.NumiStore (see storage.js — a JSON file in the
+ * app's userData folder, no localStorage size cap); it falls back to real
+ * localStorage when the app is opened outside Electron.
  */
 'use strict';
 
 /* ---------------- storage ---------------- */
+var _backing = (typeof window !== 'undefined' && window.NumiStore) || localStorage;
 var Store = {
-  get: function (k, d) { try { var v = localStorage.getItem('numitype_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set: function (k, v) { try { localStorage.setItem('numitype_' + k, JSON.stringify(v)); } catch (e) { /* storage full: ignore */ } }
+  get: function (k, d) { try { var v = _backing.getItem('numitype_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set: function (k, v) { try { _backing.setItem('numitype_' + k, JSON.stringify(v)); } catch (e) { /* storage full: ignore */ } }
 };
 
 var settings = Store.get('settings', { theme: 'dark', fontSize: 26, sound: false, dailyGoal: 15, userName: '' });
@@ -221,13 +225,15 @@ function renderBooks() {
       '<div class="rowflex"><button class="btn gradient small" data-open-book="' + b.id + '">Open Book</button>' +
       '<button class="btn small danger" data-del-book="' + b.id + '">Delete</button></div></div>';
   }).join('');
+  var canPick = typeof window !== 'undefined' && !!window.numiFiles;
   view('<h1>Book Library — ' + trackName() + '</h1>' +
-    '<p class="sub">Import a huge text or book and type it page by page (about 200 words per page). Only the current page is loaded, so even a 1,000-page book stays fast. Every page position is saved.</p>' +
+    '<p class="sub">Import a huge text or book (.txt, .pdf or .docx) and type it page by page (about 200 words per page). Only the current page is loaded, so even a 1,000-page book stays fast. Every page position is saved.</p>' +
     '<div class="grid">' + (list || '<div class="card">No books yet. Add your first book below.</div>') + '</div>' +
     '<h2>Add a Book</h2><div class="card">' +
     '<label>Book title<br><input class="txtin" id="bookTitle" type="text" placeholder="e.g. My Novel"></label>' +
-    '<p class="small-note">Option 1 — choose a .txt file:</p><input type="file" id="bookFile" accept=".txt,text/plain">' +
-    '<p class="small-note">Option 2 — or paste a huge text here:</p><textarea class="paste" id="bookPaste" placeholder="Paste the full text of the book here…"></textarea>' +
+    (canPick ? '<p class="small-note">Option 1 — choose a book file (.txt, .pdf or .docx). PDF and Word files are read by the app itself:</p><button class="btn gradient" id="btnPickFile">📂 Choose Book File…</button>' : '') +
+    '<p class="small-note">Option ' + (canPick ? '2' : '1') + ' — choose a .txt file:</p><input type="file" id="bookFile" accept=".txt,text/plain">' +
+    '<p class="small-note">Option ' + (canPick ? '3' : '2') + ' — or paste a huge text here:</p><textarea class="paste" id="bookPaste" placeholder="Paste the full text of the book here…"></textarea>' +
     '<div class="mt"><button class="btn gradient" id="btnAddBook">Add Book</button> <span class="small-note" id="bookMsg"></span></div></div>');
   document.querySelectorAll('[data-open-book]').forEach(function (el) {
     el.addEventListener('click', function () { renderBookPages(el.getAttribute('data-open-book')); });
@@ -238,23 +244,35 @@ function renderBooks() {
       saveAll(); renderBooks();
     });
   });
+  function addBookWithText(text, suggestedTitle) {
+    // Normalise like the main-process extractor does (excess blank lines out).
+    text = String(text || '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    text = track === 'ur' ? PhoneticUrdu.normalize(text) : text;
+    var title = $('bookTitle').value.trim() || suggestedTitle || 'Untitled Book';
+    var pages = TypingEngine.splitIntoPages(text, 200);
+    if (!pages.length) { $('bookMsg').textContent = 'No text found — paste text or choose a file first.'; return; }
+    books[track].push({ id: 'book' + Date.now(), title: title, pages: pages, pageTyped: {}, donePages: {}, currentPage: 0 });
+    saveAll(); renderBooks();
+  }
+  var pickBtn = $('btnPickFile');
+  if (pickBtn) pickBtn.addEventListener('click', function () {
+    $('bookMsg').textContent = 'Opening file picker…';
+    window.numiFiles.pickAndExtract().then(function (res) {
+      if (!res) { $('bookMsg').textContent = ''; return; } // user cancelled
+      if (res.error) { $('bookMsg').textContent = 'Could not read that file: ' + res.error; return; }
+      if (!res.text || !res.text.trim()) { $('bookMsg').textContent = 'No readable text found in "' + res.name + '". (A scanned-image PDF has no text to extract.)'; return; }
+      addBookWithText(res.text, res.name.replace(/\.[^.]+$/, ''));
+    }).catch(function (err) { $('bookMsg').textContent = 'Could not read that file: ' + err; });
+  });
   $('btnAddBook').addEventListener('click', function () {
-    var title = $('bookTitle').value.trim() || 'Untitled Book';
     var pasted = $('bookPaste').value.trim();
     var file = $('bookFile').files[0];
-    function addWithText(text) {
-      text = track === 'ur' ? PhoneticUrdu.normalize(text) : text;
-      var pages = TypingEngine.splitIntoPages(text, 200);
-      if (!pages.length) { $('bookMsg').textContent = 'No text found — paste text or choose a file first.'; return; }
-      books[track].push({ id: 'book' + Date.now(), title: title, pages: pages, pageTyped: {}, donePages: {}, currentPage: 0 });
-      saveAll(); renderBooks();
-    }
     if (file) {
       var reader = new FileReader();
-      reader.onload = function () { addWithText(String(reader.result)); };
+      reader.onload = function () { addBookWithText(String(reader.result)); };
       reader.readAsText(file);
-    } else if (pasted) addWithText(pasted);
-    else $('bookMsg').textContent = 'Please choose a .txt file or paste some text.';
+    } else if (pasted) addBookWithText(pasted);
+    else $('bookMsg').textContent = 'Please choose a book file, a .txt file, or paste some text.';
   });
 }
 function renderBookPages(bookId) {

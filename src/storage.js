@@ -1,0 +1,108 @@
+/*
+ * NUMI TYPE — storage shim (loaded BEFORE app.js).
+ *
+ * Provides window.NumiStore with the same getItem / setItem / removeItem
+ * interface as localStorage, but backed by a JSON file in Electron's
+ * userData folder (via the preload bridge), so app data is no longer
+ * limited by the localStorage size cap.
+ *
+ * How it works:
+ *  - The preload bridge (window.numiData) hands us the file's contents,
+ *    loaded synchronously in the main process before the page starts.
+ *  - Reads/writes hit an in-memory snapshot (instant, no typing lag).
+ *  - Writes persist debounced (~300 ms) via IPC; a synchronous flush runs
+ *    on window 'beforeunload' so nothing is lost when the app closes.
+ *  - MIGRATION: if the file store is empty but the old localStorage has
+ *    numitype_ data (a v1.0 user), that data is copied into the file store
+ *    on first v1.1 run and persisted immediately.
+ *  - Outside Electron (plain browser / dev), it falls back to the real
+ *    localStorage, which already has the identical interface.
+ *
+ * The factory is exported for the node tests; app.js only touches this
+ * through its Store object.
+ */
+(function (global) {
+  'use strict';
+
+  var PREFIX = 'numitype_';
+
+  function createNumiStore(env) {
+    env = env || {};
+    var bridge = env.bridge || null;
+    var local = env.local || null;
+    var schedule = env.schedule || function (fn, ms) { return setTimeout(fn, ms); };
+    var cancel = env.cancel || function (id) { clearTimeout(id); };
+    var debounceMs = env.debounceMs == null ? 300 : env.debounceMs;
+
+    // ---- plain-browser fallback: real localStorage already fits ----
+    if (!bridge) {
+      return {
+        isFileBacked: false,
+        getItem: function (k) { return local ? local.getItem(k) : null; },
+        setItem: function (k, v) { if (local) local.setItem(k, v); },
+        removeItem: function (k) { if (local) local.removeItem(k); },
+        flush: function () {}
+      };
+    }
+
+    // ---- file-backed store ----
+    var data = {};
+    var initial = bridge.initial || {};
+    Object.keys(initial).forEach(function (k) { data[k] = String(initial[k]); });
+
+    var hasAppData = Object.keys(data).some(function (k) { return k.indexOf(PREFIX) === 0; });
+
+    // Migration from v1.0 localStorage (only when the file store is empty).
+    var migrated = false;
+    if (!hasAppData && local) {
+      try {
+        for (var i = 0; i < local.length; i++) {
+          var key = local.key(i);
+          if (key && key.indexOf(PREFIX) === 0) {
+            var val = local.getItem(key);
+            if (val != null) { data[key] = String(val); migrated = true; }
+          }
+        }
+      } catch (e) { /* localStorage unavailable: nothing to migrate */ }
+    }
+
+    var timer = null;
+    function persistNow(sync) {
+      var json = JSON.stringify(data);
+      if (sync && bridge.saveSync) bridge.saveSync(json);
+      else if (bridge.save) bridge.save(json);
+    }
+    function persistSoon() {
+      if (timer !== null) cancel(timer);
+      timer = schedule(function () { timer = null; persistNow(false); }, debounceMs);
+    }
+    if (migrated) persistNow(true); // write migrated data to disk immediately
+
+    return {
+      isFileBacked: true,
+      migrated: migrated,
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
+      setItem: function (k, v) { data[k] = String(v); persistSoon(); },
+      removeItem: function (k) { if (k in data) { delete data[k]; persistSoon(); } },
+      flush: function () {
+        if (timer !== null) { cancel(timer); timer = null; }
+        persistNow(true);
+      },
+      _snapshot: function () { return data; } // for tests / debugging
+    };
+  }
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { createNumiStore: createNumiStore };
+    return;
+  }
+
+  // Browser/Electron startup: build the store and flush on unload.
+  var safeLocal = null;
+  try { safeLocal = global.localStorage; } catch (e) { safeLocal = null; }
+  var store = createNumiStore({ bridge: global.numiData || null, local: safeLocal });
+  global.NumiStore = store;
+  if (store.isFileBacked && global.addEventListener) {
+    global.addEventListener('beforeunload', function () { store.flush(); });
+  }
+})(typeof window !== 'undefined' ? window : this);

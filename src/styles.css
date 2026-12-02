@@ -1,4 +1,15 @@
 /* NUMI TYPE — modern cool theme: deep navy, cyan→teal→violet gradients, glass cards. */
+
+/* Embedded Urdu font (v1.1) — Noto Nastaliq Urdu, SIL Open Font License 1.1
+   (see assets/fonts/OFL.txt). The embedded file resolves FIRST, so Urdu
+   renders in proper Nastaliq on every PC, even with no Urdu font installed. */
+@font-face {
+  font-family: "Noto Nastaliq Urdu";
+  src: url("assets/fonts/NotoNastaliqUrdu.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   --bg: #0F172A;
   --bg2: #111C33;
