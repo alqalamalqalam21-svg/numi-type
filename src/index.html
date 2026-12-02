@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>NUMI TYPE</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="logo">NUMI<span>TYPE</span></div>
+    <div class="track-badge" id="trackBadge">Choose a track</div>
+    <nav id="mainNav">
+      <button class="nav-btn" data-nav="home">🏠 Home</button>
+      <button class="nav-btn" data-nav="dashboard">📊 Dashboard</button>
+      <button class="nav-btn" data-nav="lessons">📚 Lessons</button>
+      <button class="nav-btn" data-nav="stories">📖 Stories</button>
+      <button class="nav-btn" data-nav="books">📕 Book Library</button>
+      <button class="nav-btn" data-nav="freewrite" id="navFreeWrite">✍️ Free Write</button>
+      <button class="nav-btn" data-nav="speedtest" id="navSpeedTest">⏱️ Speed Test</button>
+      <button class="nav-btn" data-nav="chart" id="navChart">⌨️ Phonetic Chart</button>
+      <button class="nav-btn" data-nav="stats">📈 Statistics</button>
+      <button class="nav-btn" data-nav="settings">⚙️ Settings</button>
+    </nav>
+    <div class="sidebar-foot">NUMI TYPE v1.0<br>Works 100% offline</div>
+  </aside>
+  <main id="main">
+    <div id="view"></div>
+  </main>
+</div>
+
+<!-- Result report modal -->
+<div id="resultModal" class="modal hidden">
+  <div class="modal-card">
+    <h2>🎉 Result Report</h2>
+    <div id="resultBody"></div>
+    <div class="modal-actions">
+      <button id="btnResultDrill" class="btn gradient">🎯 Practice Weak Keys</button>
+      <button id="btnResultRetry" class="btn">↻ Retry</button>
+      <button id="btnResultClose" class="btn">Save &amp; Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hidden real input that captures keystrokes on the typing screen -->
+<input id="capture" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Typing capture">
+
+<script src="phonetic.js"></script>
+<script src="engine.js"></script>
+<script src="grammar.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
