@@ -169,7 +169,10 @@ function fakeScheduler() {
   });
   await ok('package.json: version, runtime deps, icon + lib/** wired', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    assert.strictEqual(pkg.version, '2.0.0');
+    const preloadSrc = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+    const pv = /version: '([0-9.]+)'/.exec(preloadSrc);
+    assert.ok(pv, 'preload version found');
+    assert.strictEqual(pkg.version, pv[1]); // package.json and preload must agree
     assert.ok(pkg.dependencies && pkg.dependencies['pdf-parse'], 'pdf-parse must be a runtime dependency');
     assert.ok(pkg.dependencies && pkg.dependencies.mammoth, 'mammoth must be a runtime dependency');
     assert.strictEqual(pkg.build.win.icon, 'build/icon.ico');
