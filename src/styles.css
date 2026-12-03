@@ -324,6 +324,14 @@ label { font-size: var(--fs-base); }
 .type-text .ch.todo { color: var(--muted); }
 .type-text .ch.fixed { color: var(--warn); }
 .urdu-text { font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", "Segoe UI", serif; line-height: 2.2; }
+/* v2.0.1 URDU FIX: Nastaliq shapes at WORD level. Any box property on the
+   per-character spans (padding, border-radius, background) forces each
+   letter into its own box and the script collapses — letters pile into
+   each other instead of flowing like print. Colour (and underline for
+   errors) is safe: shaping survives colour-only spans. */
+.type-text.urdu-text { word-break: normal; }
+.type-text.urdu-text .ch { padding: 0; border-radius: 0; }
+.type-text.urdu-text .ch.bad { background: transparent; }
 .typed-panel .type-text .ch.bad { text-decoration: underline; text-decoration-color: var(--err); }
 .blink { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }

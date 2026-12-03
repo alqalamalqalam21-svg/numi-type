@@ -57,7 +57,7 @@
     "start": "electron .",
     "test": "node test/run-tests.js && node test/run-tests-v11.js && node test/run-tests-v12.js && node test/run-tests-v20.js"
   },
-  "version": "2.0.0",
+  "version": "2.0.1",
   "dependencies": {
     "electron-updater": "^6.8.11",
     "mammoth": "^1.13.0",

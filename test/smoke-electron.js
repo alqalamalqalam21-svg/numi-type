@@ -40,12 +40,12 @@ app.whenReady().then(async () => {
     console.log('probe:', JSON.stringify(probe));
     if (!probe.hasStore) return fail('window.NumiStore missing');
     if (!probe.fileBacked) return fail('store is not file-backed in Electron');
-    if (probe.version !== '2.0.0') return fail('bridge version is ' + probe.version);
+    if (probe.version !== '2.0.1') return fail('bridge version is ' + probe.version);
     if (!probe.hasPick) return fail('numiFiles.pickAndExtract missing');
     if (!probe.hasUpdate) return fail('numiUpdate bridge missing');
     if (!probe.hasSounds) return fail('NumiSounds missing');
     if (!probe.hasSaveKeys) return fail('numiData.saveKeys missing');
-    if (!/v1\.3/.test(probe.sidebar)) return fail('sidebar does not show v1.3');
+    if (!/v2\.0\.1/.test(probe.sidebar)) return fail('sidebar does not show v2.0.1');
 
     await win.webContents.executeJavaScript(`NumiStore.setItem('numitype_smoke', '"ok"'); NumiStore.flush();`);
     const dataFile = path.join(userData, 'numitype-data.json');
