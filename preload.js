@@ -22,7 +22,8 @@ try {
 
 contextBridge.exposeInMainWorld('numiApp', {
   platform: process.platform,
-  version: '1.3.1'
+  version: '2.0.0',
+  mica: process.argv.indexOf('--numi-mica=1') >= 0
 });
 
 contextBridge.exposeInMainWorld('numiData', {
@@ -56,4 +57,12 @@ contextBridge.exposeInMainWorld('numiUpdate', {
   check: function () { ipcRenderer.send('numi:update-check'); },
   download: function () { ipcRenderer.send('numi:update-download'); },
   install: function () { ipcRenderer.send('numi:update-install'); }
+});
+
+// v2.0: quick-test hotkey + tray preference bridges.
+contextBridge.exposeInMainWorld('numiQuick', {
+  on: function (cb) { ipcRenderer.on('numi:quick-test', function () { cb(); }); }
+});
+contextBridge.exposeInMainWorld('numiTray', {
+  set: function (on) { ipcRenderer.send('numi:tray-pref', !!on); }
 });

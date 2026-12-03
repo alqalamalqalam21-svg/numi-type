@@ -18,7 +18,7 @@
 (function (global) {
   'use strict';
 
-  var cfg = { keySounds: true, errorSounds: false, volume: 0.7 };
+  var cfg = { keySounds: true, errorSounds: false, volume: 0.7, pack: 'brown' };
   var ctx = null, master = null, variant = 0;
 
   function ensureCtx() {
@@ -49,18 +49,45 @@
       var c = ensureCtx(); if (!c) return;
       variant = 1 - variant;
       var t = c.currentTime;
+      var pack = cfg.pack || 'brown';
+      if (pack === 'pop') {
+        var o = c.createOscillator(), og = c.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(variant ? 520 : 470, t);
+        o.frequency.exponentialRampToValueAtTime(170, t + 0.06);
+        og.gain.setValueAtTime(0.32, t);
+        og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        o.connect(og); og.connect(master);
+        o.start(t); o.stop(t + 0.08);
+        return;
+      }
+      // Mechanical packs share one noise-burst path with different voices:
+      // blue = bright + clicky, brown = soft thock, typewriter = hard + metallic.
+      var conf = {
+        blue:       { freq: 2500, q: 1.3, gain: 0.55, decay: 0.035, ping: 0 },
+        brown:      { freq: 1500, q: 1.1, gain: 0.5,  decay: 0.05,  ping: 0 },
+        typewriter: { freq: 3100, q: 0.9, gain: 0.6,  decay: 0.03,  ping: 0.06 }
+      }[pack] || { freq: 1500, q: 1.1, gain: 0.5, decay: 0.05, ping: 0 };
       var src = c.createBufferSource();
       src.buffer = getNoise(c);
       var bp = c.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = variant ? 2100 : 1700; // alternate thock pitch
-      bp.Q.value = 1.1;
+      bp.frequency.value = variant ? conf.freq : conf.freq * 0.85;
+      bp.Q.value = conf.q;
       var g = c.createGain();
-      g.gain.setValueAtTime(0.5, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      g.gain.setValueAtTime(conf.gain, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + conf.decay);
       src.connect(bp); bp.connect(g); g.connect(master);
       src.start(t, Math.random() * 0.05, 0.06);
-      src.stop(t + 0.06);
+      src.stop(t + 0.07);
+      if (conf.ping) {
+        var po = c.createOscillator(), pg = c.createGain();
+        po.type = 'triangle'; po.frequency.value = 4300;
+        pg.gain.setValueAtTime(conf.ping, t);
+        pg.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+        po.connect(pg); pg.connect(master);
+        po.start(t); po.stop(t + 0.06);
+      }
     } catch (e) { /* sound must never break typing */ }
   }
 
@@ -106,6 +133,7 @@
       if (!opts) return;
       if (opts.keySounds !== undefined) cfg.keySounds = !!opts.keySounds;
       if (opts.errorSounds !== undefined) cfg.errorSounds = !!opts.errorSounds;
+      if (opts.pack !== undefined) cfg.pack = String(opts.pack || 'brown');
       if (opts.volume !== undefined) {
         cfg.volume = Math.min(1, Math.max(0, Number(opts.volume) || 0));
         if (master) master.gain.value = cfg.volume;

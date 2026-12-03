@@ -1,4 +1,4 @@
-/* NUMI TYPE — v1.3.1 typing-path functional + performance test (not shipped).
+/* NUMI TYPE — v2.0.0 typing-path functional + performance test (not shipped).
  * Boots the real app, starts a session on a LONG target (2000 chars),
  * dispatches real keydown events and verifies:
  *   - typed/ref span classes land on the right characters

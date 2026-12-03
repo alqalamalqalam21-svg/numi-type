@@ -103,9 +103,95 @@ var UR_STORIES = [
   ]}
 ];
 
+
+/* ---------------- v2.0 content: modes + Roman Urdu track ---------------- */
+var COMMON_WORDS = ('the of and a to in is you that it he was for on are as with his they I at be this have from or one had by word but not what all were we when your can said there use an each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part over new sound take only little work know place year live me back give most very after thing our just name good sentence man think say great where help through much before line right too mean old any same tell boy follow came want show also around form three small set put end does another well large must big even such because turn here why ask went men read need land different home us move try kind hand picture again change off play spell air away animal house point page letter mother answer found study still learn should world high every near add food between own below country plant last school father keep tree never start city earth eye light thought head under story saw left few while along might close something seem next hard open example begin life always those both paper together got group often run').split(' ');
+
+var QUOTES = [
+  { text: 'The quick brown fox jumps over the lazy dog near the river bank.', by: 'Classic pangram' },
+  { text: 'To be or not to be, that is the question.', by: 'William Shakespeare' },
+  { text: 'Knowledge speaks, but wisdom listens.', by: 'Jimi Hendrix' },
+  { text: 'The journey of a thousand miles begins with a single step.', by: 'Lao Tzu' },
+  { text: 'That which does not kill us makes us stronger.', by: 'Friedrich Nietzsche' },
+  { text: 'Life is what happens when you are busy making other plans.', by: 'John Lennon' },
+  { text: 'In the middle of difficulty lies opportunity.', by: 'Albert Einstein' },
+  { text: 'The best way to predict the future is to invent it.', by: 'Alan Kay' },
+  { text: 'Simplicity is the ultimate sophistication.', by: 'Leonardo da Vinci' },
+  { text: 'Stay hungry, stay foolish.', by: 'Steve Jobs' },
+  { text: 'Whatever you are, be a good one.', by: 'Abraham Lincoln' },
+  { text: 'The pen is the sword of the mind.', by: 'Edward Bulwer-Lytton' }
+];
+
+var QUOTES_RU = [
+  { text: 'mehnat karne walo ki kabhi haar nahi hoti.', by: ' mashhoor kahawat' },
+  { text: 'waqt sab se bara ustad hai, jo sikha jata hai wo koi kitab nahi sikhati.', by: 'kahawat' },
+  { text: 'chhoti chhoti koshishain mil kar bari kamyabi banti hain.', by: 'kahawat' },
+  { text: 'jo aaj ka kaam kal par chorta hai, wo kabhi agay nahi barhta.', by: 'kahawat' },
+  { text: 'sabar ka phal hamesha meetha hota hai.', by: 'kahawat' },
+  { text: 'ilm wo daulat hai jo bantne se barhti hai.', by: 'kahawat' }
+];
+
+var CODE_SNIPPETS = {
+  python: [
+    'def greet(name):\n    message = "Hello, " + name + "!"\n    print(message)\n    return message',
+    'total = 0\nfor number in range(1, 11):\n    total = total + number\nprint("Sum:", total)',
+    'class Dog:\n    def __init__(self, name):\n        self.name = name\n    def bark(self):\n        print(self.name + " says woof!")',
+    'import math\nradius = 7\narea = math.pi * radius ** 2\nprint(round(area, 2))'
+  ],
+  javascript: [
+    'const add = (a, b) => a + b;\nconsole.log(add(4, 5));',
+    'let user = { name: "Ali", age: 21 };\nconsole.log(user.name + " is " + user.age);',
+    'for (let i = 0; i < 5; i++) {\n  console.log("Step " + i);\n}',
+    'function square(x) {\n  return x * x;\n}\nconsole.log(square(9));'
+  ],
+  cpp: [
+    '#include <iostream>\nint main() {\n    std::cout << "Hello, World!";\n    return 0;\n}',
+    'int sum = 0;\nfor (int i = 1; i <= 10; i++) {\n    sum += i;\n}\nstd::cout << sum;',
+    'double price = 19.99;\nint count = 3;\ndouble total = price * count;'
+  ],
+  html: [
+    '<html>\n  <body>\n    <h1>Welcome</h1>\n    <p>My first page.</p>\n  </body>\n</html>',
+    '<button class="btn" id="saveBtn">Save File</button>',
+    '<ul>\n  <li>Apples</li>\n  <li>Oranges</li>\n  <li>Bananas</li>\n</ul>'
+  ]
+};
+
+var RU_LESSONS = [
+  { id: 'ru-l1', title: 'Lesson 1 — Home Row Words', text: 'asal asal sadaf sadaf asad asad fasal fasal saf saf das das aas aas kal kal fal fal' },
+  { id: 'ru-l2', title: 'Lesson 2 — Roz Mara Alfaaz', text: 'aaj kal kal aaj acha acha theek theek bohat bohat shukriya shukriya khuda hafiz khuda hafiz' },
+  { id: 'ru-l3', title: 'Lesson 3 — Chhote Jumle', text: 'ye mera ghar hai. wo tumhari kitab hai. aaj mosam acha hai. mujhe pani chahiye.' },
+  { id: 'ru-l4', title: 'Lesson 4 — Top Row', text: 'qalam qalam waqt waqt roti roti paani paani tum tum wo wo ye ye tera mera tera mera' },
+  { id: 'ru-l5', title: 'Lesson 5 — Bottom Row', text: 'zindagi zindagi bandagi bandagi naya naya saal saal bazaar bazaar kharid kharid wapas wapas' },
+  { id: 'ru-l6', title: 'Lesson 6 — Sawal Jawab', text: 'tumhara naam kya hai? mera naam ali hai. tum kahan rehte ho? main lahore mein rehta hun.' },
+  { id: 'ru-l7', title: 'Lesson 7 — Numbers Ke Saath', text: 'mere paas 500 rupay hain. train subah 9 baje aati hai. us ne 100 mein se 95 number liye.' },
+  { id: 'ru-l8', title: 'Lesson 8 — Daftar Ke Jumle', text: 'kal meeting das baje hai. file tayyar kar ke bhej dein. main aap ko email kar dun ga.' },
+  { id: 'ru-l9', title: 'Lesson 9 — WhatsApp Style', text: 'kya hal hai? main theek hun. kal milte hain insha Allah. apna khayal rakhna. shukriya bhai.' },
+  { id: 'ru-l10', title: 'Lesson 10 — Mukammal Paragraph', text: 'subah jaldi uthna sehat ke liye acha hota hai. rozana sair karne se badan taza rehta hai aur zehen bhi saaf hota hai.' }
+];
+
+var RU_PARAGRAPHS = [
+  { id: 'ru-p1', title: 'Mera Sheher', text: 'mera sheher bohat purana aur mashhoor hai. yahan ke log mehmaan nawaz hain. bazaar mein har waqt roonaq rehti hai. mujhe apna sheher bohat pasand hai.' },
+  { id: 'ru-p2', title: 'Kitabon Ki Dunya', text: 'kitabein insan ki behtareen dost hoti hain. jo shakhs kitabein parhta hai wo kabhi tanha nahi hota. har kitab aik nayi dunya ka darwaza kholti hai.' },
+  { id: 'ru-p3', title: 'Mehnat Ka Phal', text: 'jo log mehnat karte hain wo zindagi mein zaroor kamyab hote hain. mehnat ka koi badal nahi hota. aaj ki mehnat kal ki kamyabi ki bunyad hai.' },
+  { id: 'ru-p4', title: 'Technology Aur Hum', text: 'aaj kal har kaam mobile aur computer se hota hai. typing ki raftar achi ho to daftar ka kaam jaldi mukammal hota hai. is liye typing seekhna har kisi ke liye zaroori hai.' },
+  { id: 'ru-p5', title: 'Dosti', text: 'sacha dost wo hai jo mushkil waqt mein saath de. dosti mein sachai aur bharosa sab se ahem hai. ache dost zindagi ki sab se bari daulat hain.' },
+  { id: 'ru-p6', title: 'Subah Ki Sair', text: 'subah ki sair sehat ke liye bohat mufeed hai. taza hawa mein saans lene se dil khush hota hai. sair ke baad banda poora din taza dam rehta hai.' }
+];
+
+
+var RU_STORIES = [
+  { id: 'ru-s1', title: 'Do Dost Aur Bhalu (Roman Urdu)', chapters: [
+    { title: 'Part 1', text: 'do dost aik jungle se guzar rahe thay. raste mein aik bara darakht tha. dono ne wada kiya ke museebat mein aik doosre ka saath dein ge.' },
+    { title: 'Part 2', text: 'achanak aik bhalu nazar aaya. aik dost darakht par charh gaya. doosra dost zameen par let gaya aur saans rok li. bhalu us ke qareeb aaya aur wapas chala gaya.' },
+    { title: 'Part 3', text: 'darakht wale dost ne poochha ke bhalu ne kaan mein kya kaha. dost ne jawab diya ke museebat mein saath chorne wale par bharosa na karo. sacha dost wahi hai jo mushkil waqt mein kaam aaye.' }
+  ]}
+];
+
 var ContentData = {
   EN_LESSONS: EN_LESSONS, EN_PARAGRAPHS: EN_PARAGRAPHS, EN_STORIES: EN_STORIES,
-  UR_LESSONS: UR_LESSONS, UR_PARAGRAPHS: UR_PARAGRAPHS, UR_STORIES: UR_STORIES
+  UR_LESSONS: UR_LESSONS, UR_PARAGRAPHS: UR_PARAGRAPHS, UR_STORIES: UR_STORIES,
+  RU_LESSONS: RU_LESSONS, RU_PARAGRAPHS: RU_PARAGRAPHS, RU_STORIES: RU_STORIES,
+  COMMON_WORDS: COMMON_WORDS, QUOTES: QUOTES, QUOTES_RU: QUOTES_RU, CODE_SNIPPETS: CODE_SNIPPETS
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = ContentData;
 if (typeof window !== 'undefined') window.ContentData = ContentData;

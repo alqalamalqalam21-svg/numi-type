@@ -215,6 +215,7 @@ function copyModeNotes(target, typed) {
 
 var TypingEngine = {
   computeStats: computeStats,
+  analyzeSession: analyzeSession,
   splitIntoPages: splitIntoPages,
   normalizeForTyping: normalizeForTyping,
   passGate: passGate,
@@ -223,5 +224,74 @@ var TypingEngine = {
   weeklyData: weeklyData,
   copyModeNotes: copyModeNotes
 };
+
+// v2.0 deep analytics. keyLog entries: { t: ms since session start,
+// pos: index in target, exp: expected char, ok: bool }.
+function analyzeSession(target, typed, keyLog, seconds) {
+  target = String(target); typed = String(typed);
+  var base = computeStats(target, typed, seconds);
+  var minutes = seconds > 0 ? seconds / 60 : 0;
+  var rawWpm = minutes > 0 ? Math.round((typed.length / 5) / minutes) : 0;
+  var log = Array.isArray(keyLog) ? keyLog : [];
+  // per-second buckets
+  var dur = Math.max(1, Math.ceil(seconds));
+  var perSecond = [];
+  for (var s = 0; s < dur; s++) perSecond.push({ s: s + 1, correct: 0, errors: 0 });
+  var cumCorrect = 0;
+  var latByKey = {};   // expected char -> { total, n }
+  var bigrams = {};    // two-char target pair -> error count
+  var prevT = null;
+  log.forEach(function (en) {
+    var sec = Math.min(dur - 1, Math.floor(en.t / 1000));
+    if (en.ok) { perSecond[sec].correct++; } else {
+      perSecond[sec].errors++;
+      if (en.pos > 0 && en.pos < target.length) {
+        var pair = target.substr(en.pos - 1, 2);
+        if (pair.length === 2) bigrams[pair] = (bigrams[pair] || 0) + 1;
+      }
+    }
+    if (prevT != null && en.pos > 0) {
+      var dt = en.t - prevT;
+      if (dt >= 0 && dt < 5000) {
+        var k = en.exp;
+        latByKey[k] = latByKey[k] || { total: 0, n: 0 };
+        latByKey[k].total += dt; latByKey[k].n++;
+      }
+    }
+    prevT = en.t;
+  });
+  perSecond.forEach(function (b) {
+    cumCorrect += b.correct;
+    b.cumCorrect = cumCorrect;
+    b.wpm = Math.round((cumCorrect / 5) / (b.s / 60));
+  });
+  // consistency: 100 - coefficient of variation of per-second correct counts
+  var consistency = 100;
+  var counts = perSecond.map(function (b) { return b.correct; });
+  if (counts.length >= 3) {
+    var mean = counts.reduce(function (a, c) { return a + c; }, 0) / counts.length;
+    if (mean > 0) {
+      var varr = counts.reduce(function (a, c) { return a + (c - mean) * (c - mean); }, 0) / counts.length;
+      consistency = Math.max(0, Math.round(100 * (1 - Math.sqrt(varr) / mean)));
+    }
+  }
+  function topN(obj, n, fmt) {
+    return Object.keys(obj).map(function (k) { return fmt(k, obj[k]); })
+      .sort(function (a, b) { return b.count - a.count; }).slice(0, n);
+  }
+  var keyLatency = Object.keys(latByKey).filter(function (k) { return latByKey[k].n >= 2; })
+    .map(function (k) { return { key: k, ms: Math.round(latByKey[k].total / latByKey[k].n), count: latByKey[k].n }; })
+    .sort(function (a, b) { return b.ms - a.ms; }).slice(0, 6);
+  return {
+    rawWpm: rawWpm,
+    netWpm: base.wpm,
+    consistency: consistency,
+    perSecond: perSecond,
+    keyLatency: keyLatency,
+    wrongBigrams: topN(bigrams, 6, function (k, v) { return { key: k, count: v }; }),
+    pace: perSecond.map(function (b) { return b.cumCorrect; })
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) module.exports = TypingEngine;
 if (typeof window !== 'undefined') window.TypingEngine = TypingEngine;

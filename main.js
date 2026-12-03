@@ -3,7 +3,8 @@
 // via lib/datastore.js — atomic writes, .bak backup + recovery, per-key
 // saves), book-file extraction (.txt/.pdf/.docx) and auto-update checks.
 // All other app logic lives in src/.
-const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, Tray, globalShortcut } = require('electron');
+const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const extract = require('./lib/extract');
@@ -139,8 +140,33 @@ function setupAutoUpdate(win) {
 }
 
 /* ---------------- window ---------------- */
+/* ---------------- v2.0: tray, hotkey, Windows 11 Mica ---------------- */
+let tray = null, trayPref = false, isQuitting = false, mainWin = null;
+const isWin11 = process.platform === 'win32' && parseInt((os.release().split('.')[2] || '0'), 10) >= 22000;
+function showMainWindow() {
+  const win = mainWin || BrowserWindow.getAllWindows()[0];
+  if (!win) { createWindow(); return; }
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+function ensureTray() {
+  if (tray) return;
+  try {
+    tray = new Tray(path.join(__dirname, 'build', 'icon.png'));
+    tray.setToolTip('NUMI TYPE');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open NUMI TYPE', click: showMainWindow },
+      { label: 'Quick 30-Second Test (Ctrl+Alt+T)', click: () => { showMainWindow(); const w = mainWin || BrowserWindow.getAllWindows()[0]; if (w) w.webContents.send('numi:quick-test'); } },
+      { type: 'separator' },
+      { label: 'Quit', click: () => { isQuitting = true; app.quit(); } }
+    ]));
+    tray.on('click', showMainWindow);
+  } catch (e) { tray = null; /* tray is a nicety, never a blocker */ }
+}
+ipcMain.on('numi:tray-pref', (event, on) => { trayPref = !!on; if (trayPref) ensureTray(); });
+
 function createWindow() {
-  const win = new BrowserWindow({
+  const winOpts = {
     width: 1280,
     height: 820,
     minWidth: 1024,
@@ -153,9 +179,17 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      additionalArguments: ['--numi-mica=' + (isWin11 ? '1' : '0')]
     }
+  };
+  if (isWin11) winOpts.backgroundMaterial = 'mica'; // Windows 11 material; Win10 keeps the solid colour
+  const win = new BrowserWindow(winOpts);
+  mainWin = win;
+  win.on('close', (e) => {
+    if (trayPref && !isQuitting) { e.preventDefault(); win.hide(); }
   });
+  win.on('closed', () => { if (mainWin === win) mainWin = null; });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
 
   // v1.3.1 window zoom (AUDIT P3-21): Ctrl +/-/0 steps the page zoom for
@@ -178,6 +212,13 @@ function createWindow() {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  try {
+    globalShortcut.register('CommandOrControl+Alt+T', () => {
+      showMainWindow();
+      const w = mainWin || BrowserWindow.getAllWindows()[0];
+      if (w) w.webContents.send('numi:quick-test');
+    });
+  } catch (e) { /* hotkey is optional */ }
   getStore().load(); // warm the store + run any .bak recovery up front
   createWindow();
   app.on('activate', () => {
@@ -185,6 +226,7 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (e) { /* ignore */ } });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

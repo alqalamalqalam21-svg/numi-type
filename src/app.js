@@ -16,7 +16,7 @@ var Store = {
 };
 
 /* ---- v1.3 redesign: presentational shell helpers (no logic changes) ---- */
-var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
+var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', modes: 'Game Modes', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
 function setPageTitle(t) { var el = document.getElementById('pageTitle'); if (el) el.textContent = t; }
 var _saveStatusTimer = null;
 function updateSaveStatus() {
@@ -42,7 +42,15 @@ function showConfirm(title, text, confirmLabel, cb) {
   m.classList.remove('hidden');
 }
 
-var settings = Store.get('settings', { theme: 'dark', fontSize: 26, sound: false, dailyGoal: 15, userName: '' });
+var settings = Object.assign({
+  theme: 'midnight', fontSize: 26, sound: false, dailyGoal: 15, userName: '',
+  keySounds: true, errorSounds: false, volume: 70,
+  // v2.0
+  soundPack: 'brown', typingFont: 'default', caretStyle: 'line', zen: true,
+  lineHeight: 'normal', tray: false
+}, Store.get('settings', {}));
+if (settings.theme === 'dark') settings.theme = 'midnight'; // v1 theme name
+if (['midnight', 'dracula', 'matrix', 'nord', 'light'].indexOf(settings.theme) < 0) settings.theme = 'midnight';
 // v1.2 sound settings: key click sounds ON by default, error sounds keep
 // the old "sound" toggle's value, plus a volume level (0-100).
 if (settings.keySounds === undefined) settings.keySounds = true;
@@ -57,6 +65,14 @@ var books = Store.get('books', { en: [], ur: [] });
 // persists only this small object — never the full text of every book
 // (AUDIT P1-4). Book objects keep only { id, title, pages }.
 var bookState = Store.get('bookState', { en: {}, ur: {} });
+// v2.0: guarantee every track bucket exists (Roman Urdu added; older
+// saved data may lack it).
+['en', 'ur', 'ru'].forEach(function (t) {
+  if (!progress[t]) progress[t] = { lessons: {}, stories: {}, paragraphs: {} };
+  if (!sessions[t]) sessions[t] = [];
+  if (!books[t]) books[t] = [];
+  if (!bookState[t]) bookState[t] = {};
+});
 (function migrateBookState() {
   var changed = false;
   ['en', 'ur'].forEach(function (t) {
@@ -106,10 +122,10 @@ function saveAll() {
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function $(id) { return document.getElementById(id); }
 function view(html) { $('view').innerHTML = html; window.scrollTo(0, 0); }
-function trackName() { return track === 'ur' ? 'Urdu Typing (Phonetic)' : 'English Typing'; }
-function lessonsOf() { return track === 'ur' ? ContentData.UR_LESSONS : ContentData.EN_LESSONS; }
-function storiesOf() { return track === 'ur' ? ContentData.UR_STORIES : ContentData.EN_STORIES; }
-function paragraphsOf() { return track === 'ur' ? ContentData.UR_PARAGRAPHS : ContentData.EN_PARAGRAPHS; }
+function trackName() { return track === 'ur' ? 'Urdu Typing (Phonetic)' : track === 'ru' ? 'Roman Urdu Typing' : 'English Typing'; }
+function lessonsOf() { return track === 'ur' ? ContentData.UR_LESSONS : track === 'ru' ? ContentData.RU_LESSONS : ContentData.EN_LESSONS; }
+function storiesOf() { return track === 'ur' ? ContentData.UR_STORIES : track === 'ru' ? ContentData.RU_STORIES : ContentData.EN_STORIES; }
+function paragraphsOf() { return track === 'ur' ? ContentData.UR_PARAGRAPHS : track === 'ru' ? ContentData.RU_PARAGRAPHS : ContentData.EN_PARAGRAPHS; }
 
 /* ---------------- navigation ---------------- */
 var currentScreen = 'home';
@@ -121,7 +137,8 @@ function refreshNav() {
   var stt = $('statusTrack'); if (stt) stt.textContent = track ? trackName() : 'No track selected';
   $('navChart').classList.toggle('disabled', track !== 'ur');
   $('navSpeedTest').classList.toggle('disabled', !track);
-  $('navFreeWrite').classList.toggle('disabled', track === 'ur');
+  $('navFreeWrite').classList.toggle('disabled', track !== 'en');
+  var nm = $('navModes'); if (nm) nm.classList.toggle('disabled', !track);
   document.querySelectorAll('.nav-btn').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-nav') === currentScreen);
   });
@@ -141,6 +158,7 @@ function go(screen) {
   else if (screen === 'books') renderBooks();
   else if (screen === 'freewrite') renderFreeWrite();
   else if (screen === 'speedtest') renderSpeedTest();
+  else if (screen === 'modes') renderModes();
   else if (screen === 'chart') renderChart();
   else if (screen === 'stats') renderStats();
 }
@@ -161,6 +179,10 @@ function renderHome() {
       '<p class="sub urdu-text" dir="rtl" style="text-align:right">انگریزی کی بورڈ سے اردو لکھیں</p>' +
       '<p class="sub">Type on the normal English keyboard and Urdu letters appear. Separate lessons, stories, books and stats.</p>' +
       '<button class="btn gradient">Start Urdu Track</button></div>' +
+      '<div class="card clickable track-card" id="pickRu"><div class="mark">R</div><h2>Roman Urdu Typing</h2>' +
+      '<p class="sub">WhatsApp style Roman Urdu — type in Latin letters, just like everyday chatting. Apni zuban, apni speed.</p>' +
+      '<p class="sub">Separate lessons, paragraphs, a story and stats.</p>' +
+      '<button class="btn gradient">Start Roman Urdu Track</button></div>' +
     '</div>' +
     '<h2>Why NUMI TYPE is different</h2>' +
     '<div class="grid">' +
@@ -171,6 +193,7 @@ function renderHome() {
   );
   $('pickEn').addEventListener('click', function () { setTrack('en'); });
   $('pickUr').addEventListener('click', function () { setTrack('ur'); });
+  var pr = $('pickRu'); if (pr) pr.addEventListener('click', function () { setTrack('ru'); });
 }
 
 function trackStats(t) {
@@ -471,6 +494,14 @@ function startTyping(opts) {
     timeLimit: opts.timeLimit || 0, lastKey: null
   };
   S._typed = S.units.join(''); // v1.3.1: cached typed string (no join per keystroke)
+  // v2.0 session extras
+  S.keyLog = [];
+  S.suddenDeath = !!opts.suddenDeath;
+  S.died = false;
+  S.ghost = opts.ghost || null;         // { pace: [cumCorrect per second], label }
+  S.onTick = opts.onTick || null;
+  S.race = opts.race || null;
+  S.bannerHtml = opts.bannerHtml || '';
   currentScreen = 'typing'; refreshNav();
   setPageTitle(opts.title);
   var rtl = track === 'ur';
@@ -486,7 +517,8 @@ function startTyping(opts) {
     '</div>' +
     '<div class="progress-wrap typing-progress"><div class="progress-fill" id="tBar" style="width:0%"></div></div>' +
     '<div id="capsWarn" class="caps-warn hidden"></div>' +
-    '<div class="panel"><div class="panel-title">Text to type</div><div class="type-text ' + (rtl ? 'urdu-text' : '') + '" id="refText" ' + (rtl ? 'dir="rtl"' : '') + '></div></div>' +
+    (S.bannerHtml ? '<div id="sessionBanner">' + S.bannerHtml + '</div>' : '') +
+    '<div class="panel ref-panel"><div class="panel-title">Text to type</div><div class="type-text ' + (rtl ? 'urdu-text' : '') + '" id="refText" ' + (rtl ? 'dir="rtl"' : '') + '></div><div id="glideCaret" class="glide-caret"></div><div id="ghostCaret" class="ghost-caret"></div></div>' +
     '<div class="panel typed-panel"><div class="panel-title">Your typing — click here and start typing</div><div class="type-text ' + (rtl ? 'urdu-text' : '') + '" id="typedText" ' + (rtl ? 'dir="rtl"' : '') + '></div></div>' +
     '<div class="rowflex typing-actions"><button class="btn" id="btnPause">Pause</button><button class="btn" id="btnRestart">Restart</button><button class="btn gradient" id="btnFinish">Finish Now</button><span class="small-note">Your position saves automatically on every keystroke.</span></div>' +
     '<div class="kb" id="kbWrap"></div>'
@@ -496,30 +528,37 @@ function startTyping(opts) {
   renderTyping();
   $('btnPause').addEventListener('click', togglePause);
   $('btnRestart').addEventListener('click', function () {
-    S.units = []; S._typed = ''; S.elapsedBase = 0; S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
+    S.units = []; S._typed = ''; S.keyLog = []; S.elapsedBase = 0; S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
     persistTypedNow(); renderTyping();
   });
   $('btnFinish').addEventListener('click', function () { finishTyping(); });
   document.querySelectorAll('.panel').forEach(function (p) { p.addEventListener('click', focusCapture); });
   focusCapture();
+  // v2.0: a webfont (JetBrains Mono / Nastaliq) finishing after first paint
+  // shifts char offsets — re-place the caret once fonts are ready.
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function () { if (S && !S.finished && currentScreen === 'typing') queueCaretMove(); });
+  }
 }
 function focusCapture() { var c = $('capture'); if (c) { c.focus({ preventScroll: true }); } }
 function typedStr() { return S ? (S._typed != null ? S._typed : S.units.join('')) : ''; }
 function elapsedSec() {
   if (!S) return 0;
-  var run = S.startedAt ? (Date.now() - S.startedAt) / 1000 : 0;
+  var run = S.startedAt ? (performance.now() / 1000 - S.startedAt) : 0;
   return S.elapsedBase + run;
 }
 function stopTimer() { if (S) { S.elapsedBase = elapsedSec(); S.startedAt = null; } }
 function togglePause() {
   if (!S || S.finished) return;
-  if (S.paused) { S.paused = false; S.startedAt = Date.now(); $('btnPause').textContent = 'Pause'; focusCapture(); }
+  if (S.paused) { S.paused = false; S.startedAt = performance.now() / 1000; $('btnPause').textContent = 'Pause'; focusCapture(); }
   else { stopTimer(); S.paused = true; persistTypedNow(); $('btnPause').textContent = 'Resume'; }
 }
 setInterval(function () {
   if (!S || S.finished || S.paused || currentScreen !== 'typing') return;
   if (S.startedAt) {
     updateLiveBar();
+    updateGhost();
+    if (S.onTick) { try { S.onTick(); } catch (e) { /* mode tick must never break the session */ } }
     if (S.timeLimit && elapsedSec() >= S.timeLimit) finishTyping();
   }
 }, 250);
@@ -538,6 +577,8 @@ function buildTypeDom() {
   S._refEl = r; S._typedEl = t; S._refSpans = spans; S._typedSpans = [];
   S._cursorEl = null; S._placeholderEl = null; S._rendered = null;
   S._correct = 0; S._errors = 0; S._curIdx = null; S._domTarget = target;
+  S._everWrong = []; for (var w = 0; w < target.length; w++) S._everWrong.push(false);
+  S._ghostIdx = -1; positionGhostCaret(true);
   return true;
 }
 // v1.3.1 SPEED FIX: the old renderTyping rebuilt the innerHTML of BOTH
@@ -568,13 +609,15 @@ function renderTyping() {
   for (i = p; i < typed.length; i++) {
     sp = document.createElement('span');
     var okc = i < target.length && typed[i] === target[i];
-    sp.className = 'ch ' + (okc ? 'ok' : 'bad');
+    if (!okc && i < target.length) S._everWrong[i] = true; // v2.0: remember corrected chars
+    var cls2 = okc ? (S._everWrong[i] ? 'ok fixed' : 'ok') : 'bad';
+    sp.className = 'ch ' + cls2;
     sp.textContent = typed[i];
     t.appendChild(sp);
     S._typedSpans[i] = sp;
     if (i < target.length) {
       if (okc) S._correct++; else S._errors++;
-      S._refSpans[i].className = 'ch ' + (okc ? 'ok' : 'bad');
+      S._refSpans[i].className = 'ch ' + cls2;
     }
   }
   // reference-pane cursor
@@ -597,6 +640,7 @@ function renderTyping() {
     t.appendChild(S._cursorEl); // appendChild moves it to the end if present
   } else if (S._cursorEl) { S._cursorEl.remove(); S._cursorEl = null; }
   S._rendered = typed;
+  queueCaretMove();
   updateLiveBar();
   updateKb();
 }
@@ -650,7 +694,8 @@ document.addEventListener('keydown', function (e) {
   }
   if (e.key.length !== 1) return; // Shift, CapsLock, arrows… do nothing
   e.preventDefault();
-  if (!S.startedAt) S.startedAt = Date.now();
+  if (settings.zen) document.body.classList.add('zen'); // v2.0 Zen: chrome fades while typing
+  if (!S.startedAt) S.startedAt = performance.now() / 1000;
   var unit;
   if (S.track === 'ur') {
     unit = PhoneticUrdu.convert(e.key);
@@ -661,12 +706,21 @@ document.addEventListener('keydown', function (e) {
   S.units.push(unit);
   S._typed += unit;
   S.lastKey = e.key;
+  // v2.0: per-key log for analytics (raw/net WPM, consistency, latency, bigrams)
+  var keyOk = true;
+  for (var ci = 0; ci < unit.length; ci++) {
+    var expCh = pos + ci < S.target.length ? S.target[pos + ci] : '';
+    var thisOk = expCh === unit[ci];
+    if (!thisOk) keyOk = false;
+    S.keyLog.push({ t: Math.round(elapsedSec() * 1000), pos: pos + ci, exp: expCh, ok: thisOk });
+  }
   // v1.2 keyboard sounds: click on a correct key, soft error sound on a
   // wrong one (both fire-and-forget via NumiSounds; see sounds.js).
   if (S.target.substr(pos, unit.length) !== unit) { if (window.NumiSounds) NumiSounds.error(); }
   else if (window.NumiSounds) NumiSounds.click();
   persistTyped();
   renderTyping();
+  if (S.suddenDeath && !keyOk) { S.died = true; finishTyping(); return; }
   if (typedStr().length >= S.target.length) finishTyping();
 });
 
@@ -707,6 +761,91 @@ function persistTypedNow() {
   }
   // speedtest / drill: nothing to resume, nothing to persist per keystroke.
 }
+
+
+/* ---------------- v2.0 gliding caret + ghost marker ---------------- */
+var _caretState = null, _caretRaf = 0;
+function caretTargets() {
+  if (!S || !S._refSpans) return null;
+  var idx = typedStr().length;
+  var el = $('glideCaret'); if (!el) return null;
+  if (idx >= S.target.length) return { el: el, hide: true };
+  var sp = S._refSpans[idx]; if (!sp) return { el: el, hide: true };
+  var rt = $('refText'); // spans are positioned inside refText; carets live in the panel
+  var ox = rt ? rt.offsetLeft : 0, oy = rt ? rt.offsetTop : 0;
+  return { el: el, hide: false, x: ox + sp.offsetLeft, y: oy + sp.offsetTop, w: Math.max(2, sp.offsetWidth), h: sp.offsetHeight };
+}
+function queueCaretMove() {
+  var tg = caretTargets(); if (!tg) return;
+  if (tg.hide) { tg.el.style.opacity = '0'; _caretState = null; return; }
+  tg.el.style.opacity = '1';
+  if (!_caretState) {
+    _caretState = { x: tg.x, y: tg.y, w: tg.w, h: tg.h };
+    paintCaret(tg.el, _caretState);
+  }
+  _caretState.tx = tg.x; _caretState.ty = tg.y; _caretState.tw = tg.w; _caretState.th = tg.h;
+  if (!_caretRaf) {
+    var step = function () {
+      _caretRaf = 0;
+      if (!_caretState || currentScreen !== 'typing') return;
+      var c = _caretState, dx = c.tx - c.x, dy = c.ty - c.y;
+      c.x += dx * 0.35; c.y += dy * 0.35; c.w = c.tw; c.h = c.th;
+      var el2 = $('glideCaret'); if (!el2) { _caretState = null; return; }
+      paintCaret(el2, c);
+      if (Math.abs(dx) > 0.4 || Math.abs(dy) > 0.4) _caretRaf = requestAnimationFrame(step);
+    };
+    _caretRaf = requestAnimationFrame(step);
+  }
+}
+function paintCaret(el, c) {
+  var style = settings.caretStyle || 'line';
+  var x = c.x, y = c.y, w = 3, h = c.h;
+  if (style === 'block') { w = Math.max(8, c.w); }
+  else if (style === 'underline') { w = Math.max(8, c.w); h = 3; y = c.y + c.h - 3; }
+  else { x = c.x - 1; }
+  el.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+}
+function ghostIndex() {
+  if (!S || !S.ghost || !S.ghost.pace || !S.ghost.pace.length) return -1;
+  var sec = Math.floor(elapsedSec());
+  if (sec < 1) return 0;
+  return S.ghost.pace[Math.min(sec - 1, S.ghost.pace.length - 1)];
+}
+function positionGhostCaret(snap) {
+  var el = $('ghostCaret'); if (!el || !S) return;
+  var idx = S._ghostIdx;
+  if (!S.ghost || idx == null || idx < 0 || idx >= S.target.length || !S._refSpans || !S._refSpans[idx]) { el.style.opacity = '0'; return; }
+  var sp = S._refSpans[idx];
+  var rt2 = $('refText');
+  var ox2 = rt2 ? rt2.offsetLeft : 0, oy2 = rt2 ? rt2.offsetTop : 0;
+  el.style.opacity = '1';
+  el.style.transform = 'translate(' + (ox2 + sp.offsetLeft - 1) + 'px,' + (oy2 + sp.offsetTop) + 'px)';
+  el.style.height = sp.offsetHeight + 'px';
+}
+function updateGhost() {
+  if (!S || !S.ghost) return;
+  var idx = ghostIndex();
+  if (idx !== S._ghostIdx) { S._ghostIdx = idx; positionGhostCaret(false); }
+}
+// Zen mode: any mouse movement brings the chrome back until the next key.
+document.addEventListener('mousemove', function () {
+  if (document.body.classList.contains('zen')) document.body.classList.remove('zen');
+});
+// Instant restart: Esc or Tab+Enter on the typing screen (v2.0).
+document.addEventListener('keydown', function (e) {
+  if (!S || currentScreen !== 'typing' || S.finished) return;
+  if (!$('resultModal').classList.contains('hidden')) return;
+  var restart = e.key === 'Escape' || (e.key === 'Enter' && e.shiftKey === false && window._tabHeld);
+  if (e.key === 'Tab') { window._tabHeld = true; setTimeout(function () { window._tabHeld = false; }, 400); if (currentScreen === 'typing') e.preventDefault(); return; }
+  if (restart) {
+    e.preventDefault();
+    S.units = []; S._typed = ''; S.keyLog = []; S.elapsedBase = 0; S.startedAt = null; S.paused = false;
+    var pb = $('btnPause'); if (pb) pb.textContent = 'Pause';
+    persistTypedNow(); renderTyping(); focusCapture();
+  }
+});
 
 /* ---------------- on-screen keyboards ---------------- */
 var KB_ROWS_EN = ['qwertyuiop', 'asdfghjkl;', 'zxcvbnm,.'];
@@ -806,12 +945,29 @@ function finishTyping() {
   // recorded, next item unlocked, chapter/page done) only when it counts
   // AND accuracy >= 90%. Speed tests always count (they end by timer).
   // "Finish Now" below 95% is practice only — nothing is recorded.
+  // v2.0 analytics from the per-key log
+  var analytics = null;
+  if (S.keyLog && S.keyLog.length > 1) {
+    try { analytics = TypingEngine.analyzeSession(S.target, typed, S.keyLog, Math.max(1, elapsedSec())); } catch (e) { analytics = null; }
+  }
+  // v2.0 race result: place = 1 + AI cars ahead of your correct-char progress
+  if (S.race && S.race.aiProg) {
+    var myProg = S.target.length ? stats.correctChars / S.target.length : 0;
+    var ahead = 0;
+    S.race.aiProg.forEach(function (p) { if (p > myProg) ahead++; });
+    S.race.place = ahead + 1;
+  }
   var gate = S.kind === 'speedtest'
     ? { counted: true, passed: true }
     : TypingEngine.passGate(stats.typedChars, S.target.length, stats.accuracy);
-  lastResult = { session: S, stats: stats, gate: gate };
+  lastResult = { session: S, stats: stats, gate: gate, analytics: analytics };
   if (gate.counted) {
-    sessions[S.track].push({ date: Date.now(), kind: S.kind, title: S.title, wpm: stats.wpm, accuracy: stats.accuracy, errors: stats.errors, seconds: stats.seconds, correctChars: stats.correctChars, wrongKeys: stats.wrongKeys });
+    var rec = { date: Date.now(), kind: S.kind, title: S.title, wpm: stats.wpm, accuracy: stats.accuracy, errors: stats.errors, seconds: stats.seconds, correctChars: stats.correctChars, wrongKeys: stats.wrongKeys };
+    if (analytics) { rec.rawWpm = analytics.rawWpm; rec.consistency = analytics.consistency; rec.pace = analytics.pace; rec.bigrams = analytics.wrongBigrams; }
+    rec.ref = { kind: S.kind, id: S.id, storyId: S.storyId, chapter: S.chapter, bookId: S.bookId, page: S.page, targetLen: S.target.length };
+    if (S.race && S.race.place) rec.place = S.race.place;
+    if (S.ghost && analytics) rec.ghostDiff = stats.correctChars - (S.ghost.pace.length ? S.ghost.pace[S.ghost.pace.length - 1] : 0);
+    sessions[S.track].push(rec);
     saveSessions();
   }
   // progress bookkeeping — best / done / unlocks only on a PASS.
@@ -894,7 +1050,10 @@ function showResult(stats, gate) {
     ? stats.topWrongWords.map(function (w) { return '<span class="pill">' + esc(w.key) + ' × ' + w.count + '</span>'; }).join(' ')
     : 'None!';
   var statusHtml;
-  if (!gate.counted) {
+  if (S.died) {
+    statusHtml = '<div class="notice notice-warn"><strong>Sudden Death!</strong>' +
+      '<p class="small-note">One wrong key ended the run at ' + Math.floor(stats.progress) + '% of the text. In Sudden Death there are no second chances — try again and type carefully.</p></div>';
+  } else if (!gate.counted) {
     statusHtml = '<div class="notice notice-warn"><strong>Practice — not counted.</strong>' +
       '<p class="small-note">You typed ' + Math.floor(stats.progress) + '% of the text. A session only counts (and can pass) when you type at least 95% of it. Your position is saved — continue any time.</p></div>';
   } else if (gate.passed && S.kind !== 'speedtest') {
@@ -913,8 +1072,45 @@ function showResult(stats, gate) {
     if (notes.punctuation.length) parts.push('missed punctuation: ' + notes.punctuation.map(function (c) { return '<strong>' + esc(c.char) + '</strong> × ' + c.count; }).join(', '));
     notesHtml = '<p><strong>Grammar notes:</strong> you ' + parts.join(' and ') + ' compared with the original text.</p>';
   }
+  // v2.0: race / ghost outcome lines
+  var outcomeHtml = '';
+  if (S.race && S.race.place) {
+    var myProg2 = S.target.length ? stats.correctChars / S.target.length : 0;
+    var aheadNames = S.race.ai.filter(function (r, i) { return S.race.aiProg && S.race.aiProg[i] > myProg2; }).map(function (r) { return r.name + ' (' + r.wpm + ' WPM)'; }).join(', ');
+    outcomeHtml += '<div class="notice ' + (S.race.place === 1 ? 'notice-ok' : '') + '"><strong>Race result: you finished #' + S.race.place + ' of 4.</strong>' +
+      (S.race.place === 1 ? '<p class="small-note">You beat Bolt, Comet and Vortex. Champion!</p>' : '<p class="small-note">Ahead of you: ' + aheadNames + '.</p>') + '</div>';
+  }
+  if (S.ghost) {
+    var gFinal = S.ghost.pace && S.ghost.pace.length ? S.ghost.pace[S.ghost.pace.length - 1] : 0;
+    var gDiff = stats.correctChars - gFinal;
+    outcomeHtml += '<div class="notice ' + (gDiff >= 0 ? 'notice-ok' : '') + '"><strong>Ghost race: ' + (gDiff >= 0 ? 'you BEAT your best pace by ' + gDiff + ' characters!' : 'your best pace was ' + (-gDiff) + ' characters ahead this time.') + '</strong></div>';
+  }
+  // v2.0: deep analytics (raw vs net, consistency, chart, latency, bigrams)
+  var analyticsHtml = '';
+  var an = lastResult && lastResult.analytics;
+  if (an) {
+    var maxW = Math.max(10, Math.max.apply(null, an.perSecond.map(function (b) { return b.wpm; })));
+    var xFor = function (i) { return an.perSecond.length > 1 ? Math.round((i / (an.perSecond.length - 1)) * 500) + 10 : 260; };
+    var pts = an.perSecond.map(function (b, i) { return xFor(i) + ',' + Math.round(105 - (b.wpm / maxW) * 90); }).join(' ');
+    var dots = an.perSecond.map(function (b, i) {
+      if (!b.errors) return '';
+      return '<circle cx="' + xFor(i) + '" cy="' + Math.round(105 - (b.wpm / maxW) * 90) + '" r="4" fill="#f87171"><title>Second ' + b.s + ': ' + b.errors + ' error(s)</title></circle>';
+    }).join('');
+    analyticsHtml =
+      '<h3 class="result-sub">Deep Analytics</h3>' +
+      '<div class="stat-grid">' +
+        '<div class="card"><div class="big">' + an.rawWpm + '</div><div class="lbl">Raw WPM (all keys)</div></div>' +
+        '<div class="card"><div class="big">' + an.netWpm + '</div><div class="lbl">Net WPM (correct only)</div></div>' +
+        '<div class="card"><div class="big">' + an.consistency + '%</div><div class="lbl">Consistency (steady rhythm)</div></div>' +
+      '</div>' +
+      '<div class="card chart-card"><div class="panel-title">Speed over time — red dots = seconds with errors</div>' +
+      '<svg viewBox="0 0 520 120" class="wpm-chart" role="img" aria-label="WPM chart"><polyline points="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="2"/>' + dots + '</svg></div>' +
+      (an.keyLatency.length ? '<p><strong>Slowest keys</strong> (thinking time before the key): ' + an.keyLatency.map(function (k) { return '<span class="pill">' + esc(k.key === ' ' ? 'Space' : k.key) + ' — ' + k.ms + 'ms</span>'; }).join(' ') + '</p>' : '') +
+      (an.wrongBigrams.length ? '<p><strong>Weak letter pairs:</strong> ' + an.wrongBigrams.map(function (b) { return '<span class="pill">“' + esc(b.key) + '” × ' + b.count + '</span>'; }).join(' ') + '</p>' +
+        '<button class="btn gradient" id="btnBigramDrill">Practise These Letter Pairs</button>' : '');
+  }
   $('resultBody').innerHTML =
-    statusHtml +
+    statusHtml + outcomeHtml + analyticsHtml +
     '<div class="result-grid">' +
       '<div class="card"><div class="big">' + stats.wpm + '</div><div class="lbl">WPM</div></div>' +
       '<div class="card"><div class="big">' + stats.accuracy + '%</div><div class="lbl">Accuracy</div></div>' +
@@ -976,7 +1172,9 @@ $('btnResultRetry').addEventListener('click', function () {
   var s = lastResult.session;
   startTyping({ kind: s.kind, id: s.id, storyId: s.storyId, chapter: s.chapter, bookId: s.bookId, page: s.page, title: s.title, target: s.target, savedTyped: '', timeLimit: s.timeLimit });
 });
-$('btnResultDrill').addEventListener('click', function () {
+var bgBtn = $('btnBigramDrill');
+  if (bgBtn) bgBtn.addEventListener('click', function () { $('resultModal').classList.add('hidden'); startSmartPractice(); });
+  $('btnResultDrill').addEventListener('click', function () {
   $('resultModal').classList.add('hidden');
   if (!lastResult) return;
   var drill = buildDrill(lastResult.stats, lastResult.session.track);
@@ -1078,6 +1276,14 @@ function selectIssue(i) {
 }
 
 /* ---------------- speed test (both tracks, v1.2) ---------------- */
+function startTimedTest(secs) {
+  var label = track === 'ur' ? 'Urdu' : track === 'ru' ? 'Roman Urdu' : 'English';
+  var base = track === 'ur' ? ContentData.UR_PARAGRAPHS[2].text
+    : paragraphsOf().map(function (p) { return p.text; }).join(' ');
+  var target = base;
+  while (target.length < secs * 25) target += ' ' + base;
+  startTyping({ kind: 'speedtest', id: 'speedtest', title: label + ' Speed Test — ' + (secs >= 60 ? (secs / 60) + ' min' : secs + ' sec'), target: target, savedTyped: '', timeLimit: secs });
+}
 function renderSpeedTest() {
   var isUr = track === 'ur';
   view('<h1>' + (isUr ? 'Urdu' : 'English') + ' Speed Test</h1><p class="sub">Choose a time, then type the text as fast and as correctly as you can. The test ends when the time is up, and the result is saved in your Statistics.</p>' +
@@ -1085,13 +1291,180 @@ function renderSpeedTest() {
     '<button class="btn gradient" id="btnStartTest">Start Test</button></div>' +
     '<p class="small-note">The text repeats so you never run out of words.</p></div>');
   $('btnStartTest').addEventListener('click', function () {
-    var secs = parseInt($('stMinutes').value, 10);
-    var base = isUr ? ContentData.UR_PARAGRAPHS[2].text
-      : ContentData.EN_PARAGRAPHS.map(function (p) { return p.text; }).join(' ');
-    // Repeat enough text for the whole test at a fast typing speed.
-    var target = base;
-    while (target.length < secs * 25) target += ' ' + base;
-    startTyping({ kind: 'speedtest', id: 'speedtest', title: (isUr ? 'Urdu' : 'English') + ' Speed Test — ' + (secs / 60) + ' min', target: target, savedTyped: '', timeLimit: secs });
+    startTimedTest(parseInt($('stMinutes').value, 10));
+  });
+}
+
+
+/* ---------------- v2.0 game modes ---------------- */
+function wordPool() {
+  if (track === 'en') return ContentData.COMMON_WORDS.slice();
+  if (track === 'ru') {
+    var pool = [];
+    ContentData.RU_LESSONS.concat(ContentData.RU_PARAGRAPHS).forEach(function (x) {
+      x.text.replace(/[.!?]/g, '').split(/\s+/).forEach(function (w) { if (w) pool.push(w); });
+    });
+    return pool;
+  }
+  var up = [];
+  ContentData.UR_LESSONS.forEach(function (x) { x.text.split(/\s+/).forEach(function (w) { if (w) up.push(w); }); });
+  return up;
+}
+function shuffledWords(n) {
+  var pool = wordPool(), out = [];
+  for (var i = 0; i < n; i++) out.push(pool[Math.floor(Math.random() * pool.length)]);
+  return out.join(' ');
+}
+function startWordSprint(n) {
+  startTyping({ kind: 'wordsprint', id: 'words' + n, title: 'Word Sprint — ' + n + ' words', target: shuffledWords(n), savedTyped: '' });
+}
+function startQuoteMode() {
+  var qs = track === 'ru' ? ContentData.QUOTES_RU : ContentData.QUOTES;
+  var q = qs[Math.floor(Math.random() * qs.length)];
+  startTyping({ kind: 'quote', id: 'quote', title: 'Quote — ' + q.by, target: q.text, savedTyped: '' });
+}
+function startCodeMode(lang) {
+  var snips = ContentData.CODE_SNIPPETS[lang] || ContentData.CODE_SNIPPETS.python;
+  var text = snips[Math.floor(Math.random() * snips.length)].replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ');
+  var names = { python: 'Python', javascript: 'JavaScript', cpp: 'C++', html: 'HTML' };
+  startTyping({ kind: 'code', id: 'code-' + lang, title: 'Code Mode — ' + (names[lang] || lang), target: text, savedTyped: '' });
+}
+function startSuddenDeath() {
+  var p = paragraphsOf()[0];
+  startTyping({ kind: 'sudden', id: 'sudden', title: 'Sudden Death — one mistake ends it', target: p.text, savedTyped: '', suddenDeath: true });
+}
+function aggregateWeak() {
+  var keys = {}, bigrams = {};
+  sessions[track].slice(-30).forEach(function (s) {
+    Object.keys(s.wrongKeys || {}).forEach(function (k) { keys[k] = (keys[k] || 0) + s.wrongKeys[k]; });
+    (s.bigrams || []).forEach(function (b) { bigrams[b.key] = (bigrams[b.key] || 0) + b.count; });
+  });
+  function top(obj, n) {
+    return Object.keys(obj).map(function (k) { return { key: k, count: obj[k] }; })
+      .sort(function (a, b) { return b.count - a.count; }).slice(0, n);
+  }
+  return { keys: top(keys, 5), bigrams: top(bigrams, 5) };
+}
+function startSmartPractice() {
+  var weak = aggregateWeak();
+  var pool = wordPool();
+  var picked = [];
+  weak.bigrams.forEach(function (b) {
+    pool.forEach(function (w) { if (w.indexOf(b.key) >= 0 && picked.length < 60) picked.push(w); });
+  });
+  if (picked.length >= 12) {
+    // shuffle lightly and join into a drill text
+    picked.sort(function () { return Math.random() - 0.5; });
+    startTyping({ kind: 'smart', id: 'smart', title: 'Smart Practice — your weak letter pairs', target: picked.slice(0, 40).join(' '), savedTyped: '' });
+    return;
+  }
+  if (weak.keys.length) {
+    var fakeStats = { topWrongKeys: weak.keys };
+    var drill = TypingEngine.buildDrill(track, fakeStats, ContentData);
+    startTyping({ kind: 'smart', id: 'smart', title: 'Smart Practice — your weak keys', target: drill, savedTyped: '' });
+    return;
+  }
+  startWordSprint(25);
+}
+var CAR_SVG = '<svg viewBox="0 0 26 18" width="30" height="21" aria-hidden="true"><path d="M2 12 L5.5 6.5 Q6.5 4.8 9 4.8 L15.5 4.8 Q18.5 4.8 20.3 7.6 L22 10 Q24 10.8 24 12.6 L24 14 L2 14 Z" fill="currentColor"/><circle cx="7.5" cy="14.5" r="2.3" fill="#0b0f16"/><circle cx="18.5" cy="14.5" r="2.3" fill="#0b0f16"/><circle cx="7.5" cy="14.5" r="1" fill="#cfd8e3"/><circle cx="18.5" cy="14.5" r="1" fill="#cfd8e3"/></svg>';
+function startRace() {
+  var target = track === 'ur' ? ContentData.UR_PARAGRAPHS[0].text : shuffledWords(55);
+  var ai = [
+    { name: 'Bolt', wpm: 36, color: '#f59e0b', phase: 0.4 },
+    { name: 'Comet', wpm: 50, color: '#38bdf8', phase: 1.7 },
+    { name: 'Vortex', wpm: 64, color: '#a78bfa', phase: 3.1 }
+  ];
+  var lanes = ai.map(function (r, i) {
+    return '<div class="race-lane"><span class="race-name">' + r.name + '</span><div class="race-track"><div class="race-car" id="raceAi' + i + '" style="color:' + r.color + '">' + CAR_SVG + '</div></div><span class="race-pct" id="raceAiPct' + i + '">0%</span></div>';
+  }).join('');
+  var banner = '<div class="card race-card"><div class="race-head"><strong>Typing Race</strong><span class="small-note">Correct letters move your car. First to the finish wins!</span></div>' +
+    lanes +
+    '<div class="race-lane you"><span class="race-name">You</span><div class="race-track"><div class="race-car" id="raceYou" style="color:#34d399">' + CAR_SVG + '</div></div><span class="race-pct" id="raceYouPct">0%</span></div></div>';
+  startTyping({
+    kind: 'race', id: 'race', title: 'Typing Race', target: target, savedTyped: '',
+    bannerHtml: banner,
+    race: { ai: ai, aiProg: [0, 0, 0], place: 0 },
+    onTick: function () {
+      var el = elapsedSec();
+      var mine = S.target.length ? S._correct / S.target.length : 0;
+      var myCar = $('raceYou'), myPct = $('raceYouPct');
+      if (myCar) { myCar.style.left = (mine * 94) + '%'; myPct.textContent = Math.round(mine * 100) + '%'; }
+      S.race.ai.forEach(function (r, i) {
+        var chars = (r.wpm * 5 / 60) * el * (1 + 0.05 * Math.sin(el * 0.6 + r.phase * 2));
+        var p = Math.min(1, chars / S.target.length);
+        S.race.aiProg[i] = p;
+        var car = $('raceAi' + i), pct = $('raceAiPct' + i);
+        if (car) { car.style.left = (p * 94) + '%'; pct.textContent = Math.round(p * 100) + '%'; }
+      });
+    }
+  });
+}
+function ghostCandidates() {
+  var byTitle = {};
+  sessions[track].forEach(function (s) {
+    if (!s.pace || !s.ref || ['lesson', 'paragraph', 'story', 'book'].indexOf(s.ref.kind) < 0) return;
+    if (!byTitle[s.title] || s.wpm > byTitle[s.title].wpm) byTitle[s.title] = s;
+  });
+  return Object.keys(byTitle).map(function (k) { return byTitle[k]; }).slice(-5).reverse();
+}
+function targetForRef(ref) {
+  if (!ref) return null;
+  if (ref.kind === 'lesson') {
+    var l = lessonsOf().find(function (x) { return x.id === ref.id; });
+    return l ? { kind: 'lesson', id: l.id, title: l.title, target: l.text } : null;
+  }
+  if (ref.kind === 'paragraph') {
+    var p = paragraphsOf().find(function (x) { return x.id === ref.id; });
+    return p ? { kind: 'paragraph', id: p.id, title: p.title, target: p.text } : null;
+  }
+  if (ref.kind === 'story') {
+    var st = storiesOf().find(function (x) { return x.id === ref.storyId; });
+    if (st && st.chapters[ref.chapter]) return { kind: 'story', id: st.id, storyId: st.id, chapter: ref.chapter, title: st.title + ' — ' + st.chapters[ref.chapter].title, target: st.chapters[ref.chapter].text };
+    return null;
+  }
+  if (ref.kind === 'book') {
+    var b = books[track].find(function (x) { return x.id === ref.bookId; });
+    if (b && b.pages[ref.page]) return { kind: 'book', id: b.id, bookId: b.id, page: ref.page, title: b.title + ' — Page ' + (ref.page + 1), target: b.pages[ref.page] };
+    return null;
+  }
+  return null;
+}
+function startGhostRace(rec) {
+  var t = targetForRef(rec.ref);
+  if (!t) { go('modes'); return; }
+  t.savedTyped = '';
+  t.ghost = { pace: rec.pace, label: rec.title };
+  t.bannerHtml = '<div class="card ghost-card"><strong>Ghost Race</strong> — <span class="small-note">The violet marker is the pace of your best run (' + rec.wpm + ' WPM). Stay ahead of it!</span></div>';
+  startTyping(t);
+}
+function renderModes() {
+  var ghosts = ghostCandidates();
+  var ghostHtml = ghosts.length
+    ? ghosts.map(function (g, i) {
+        return '<div class="list-row clickable" data-ghost="' + i + '"><div class="row-main"><div class="row-title">' + esc(g.title) + '</div><div class="row-meta">Your best: ' + g.wpm + ' WPM — race its pace</div></div><button class="btn">Race Ghost</button></div>';
+      }).join('')
+    : '<p class="small-note">Finish any lesson, paragraph, story chapter or book page first — its best pace becomes your ghost.</p>';
+  view('<h1>Game Modes — ' + trackName() + '</h1>' +
+    '<p class="sub">Short, focused ways to practise. Every finished run is saved in your Statistics with full analytics.</p>' +
+    '<div class="grid">' +
+      '<div class="card"><h2 style="margin-top:0">Time Attack</h2><p class="sub">How much can you type before the clock runs out?</p><div class="rowflex"><select class="sel" id="modeSecs"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option></select><button class="btn gradient" id="btnTimeAttack">Start</button></div></div>' +
+      '<div class="card"><h2 style="margin-top:0">Word Sprint</h2><p class="sub">A fixed set of words — finish them as fast as you can.</p><div class="rowflex"><select class="sel" id="modeWords"><option value="10">10 words</option><option value="25" selected>25 words</option><option value="50">50 words</option><option value="100">100 words</option></select><button class="btn gradient" id="btnWordSprint">Start</button></div></div>' +
+      '<div class="card"><h2 style="margin-top:0">Racing</h2><p class="sub">You against three AI cars. Correct typing moves your car!</p><button class="btn gradient" id="btnRace">Start Race</button></div>' +
+      '<div class="card"><h2 style="margin-top:0">Sudden Death</h2><p class="sub">One wrong key ends the run instantly. How far can you get?</p><button class="btn gradient" id="btnSudden">Start</button></div>' +
+      '<div class="card"><h2 style="margin-top:0">Quote Mode</h2><p class="sub">Type a famous quote, word for word.</p><button class="btn gradient" id="btnQuote">Start</button></div>' +
+      (track === 'ur' ? '' : '<div class="card"><h2 style="margin-top:0">Code Mode</h2><p class="sub">Real code snippets with symbols and brackets.</p><div class="rowflex"><select class="sel" id="modeLang"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="cpp">C++</option><option value="html">HTML</option></select><button class="btn gradient" id="btnCode">Start</button></div></div>') +
+      '<div class="card"><h2 style="margin-top:0">Smart Practice</h2><p class="sub">Built from YOUR mistakes — the letter pairs and keys you miss most.</p><button class="btn gradient" id="btnSmart">Build My Practice</button></div>' +
+    '</div>' +
+    '<h2>Ghost Race — beat your own best</h2><div class="card">' + ghostHtml + '</div>');
+  $('btnTimeAttack').addEventListener('click', function () { startTimedTest(parseInt($('modeSecs').value, 10)); });
+  $('btnWordSprint').addEventListener('click', function () { startWordSprint(parseInt($('modeWords').value, 10)); });
+  $('btnRace').addEventListener('click', startRace);
+  $('btnSudden').addEventListener('click', startSuddenDeath);
+  $('btnQuote').addEventListener('click', startQuoteMode);
+  var bc = $('btnCode'); if (bc) bc.addEventListener('click', function () { startCodeMode($('modeLang').value); });
+  $('btnSmart').addEventListener('click', startSmartPractice);
+  document.querySelectorAll('[data-ghost]').forEach(function (row) {
+    row.addEventListener('click', function () { startGhostRace(ghosts[parseInt(row.getAttribute('data-ghost'), 10)]); });
   });
 }
 
@@ -1141,6 +1514,10 @@ function renderStats() {
   if (booksDone) badges.push('First Book Finished');
   if (lessonsDone >= 5) badges.push('5 Lessons Passed');
   if (st.streak >= 7) badges.push('7-Day Streak');
+  if (ss.some(function (s) { return s.wpm >= 100; })) badges.push('Speed Demon — 100+ WPM');
+  if (ss.some(function (s) { return s.accuracy === 100 && s.correctChars >= 100; })) badges.push('Perfectionist — 100% Accuracy');
+  if (ss.some(function (s) { return s.kind === 'race' && s.place === 1; })) badges.push('Race Winner');
+  if (ss.some(function (s) { return (s.consistency || 0) >= 90; })) badges.push('Metronome — 90%+ Consistency');
   var grammarHtml = '';
   if (t === 'en') {
     var topRules = topFwRules(5);
@@ -1204,25 +1581,46 @@ function renderHelp() {
     '<p>The app also keeps an automatic backup copy (<code>numitype-data.json.bak</code>) and restores it by itself if the main file is ever damaged.</p>' +
     '<p><strong>Moving to a new PC?</strong> In <strong>Settings</strong>, use <strong>Export Progress</strong> to save a copy anywhere (for example a USB stick), then <strong>Import Progress</strong> on the new PC. Reinstalling the app does <strong>not</strong> delete your data. Two people using <strong>different Windows accounts</strong> on the same PC automatically get fully separate progress.</p></div>' +
 
-    '<h2>10. Updates</h2><div class="card">' +
+    '<h2>10. Game Modes, Ghost &amp; Racing</h2><div class="card">' +
+    '<p><strong>Game Modes</strong> (in the sidebar) adds Time Attack, Word Sprint, Quote Mode, Code Mode, Sudden Death and Smart Practice — which builds a drill from the letter pairs YOU miss most. <strong>Racing</strong> pits you against three AI cars: correct letters move your car. <strong>Ghost Race</strong> lets you race the pace of your own best run on any lesson, paragraph, story chapter or book page.</p>' +
+    '<p>After every run, the result shows <strong>Deep Analytics</strong>: Raw vs Net WPM, a Consistency score, a speed graph, your slowest keys and your weak letter pairs. Handy shortcuts: <strong>Esc</strong> restarts a test instantly, and <strong>Ctrl+Alt+T</strong> anywhere in Windows opens a quick 30-second test. Zen mode (Settings) hides the menus while you type so nothing distracts you.</p></div>' +
+
+    '<h2>11. Updates</h2><div class="card">' +
     '<p>When a new version is available, the packaged app can offer it with a small <strong>Download / Later</strong> message (Settings also has a "Check for Updates" button). Nothing is ever downloaded without you asking.</p></div>');
 }
 
 /* ---------------- settings ---------------- */
 function applySettings() {
+  var themes = ['midnight', 'dracula', 'matrix', 'nord', 'light'];
+  themes.forEach(function (t) { document.body.classList.toggle('th-' + t, settings.theme === t); });
   document.body.classList.toggle('light', settings.theme === 'light');
+  document.body.setAttribute('data-caret', settings.caretStyle || 'line');
+  document.body.classList.toggle('font-mono', settings.typingFont === 'mono');
+  document.body.classList.toggle('lh-relaxed', settings.lineHeight === 'relaxed');
   document.documentElement.style.setProperty('--typing-size', settings.fontSize + 'px');
 }
 function renderSettings() {
   var hasBridge = typeof window !== 'undefined' && !!window.numiData && !!window.numiData.exportData;
   view('<h1>Settings</h1>' +
     '<div class="card"><label>Your name<br><input class="txtin" id="setName" type="text" value="' + esc(settings.userName) + '" placeholder="Your name"></label>' +
-    '<div class="mt rowflex"><label>Theme: <select class="sel" id="setTheme"><option value="dark"' + (settings.theme === 'dark' ? ' selected' : '') + '>Dark (modern cool)</option><option value="light"' + (settings.theme === 'light' ? ' selected' : '') + '>Light</option></select></label>' +
+    '<div class="mt rowflex"><label>Theme: <select class="sel" id="setTheme">' +
+    [['midnight', 'Midnight (dark blue)'], ['dracula', 'Dracula'], ['matrix', 'Matrix Green'], ['nord', 'Nord'], ['light', 'Light']].map(function (t) { return '<option value="' + t[0] + '"' + (settings.theme === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
     '<label>Typing font size: <input type="range" id="setFont" min="20" max="36" value="' + settings.fontSize + '"> <span id="fontVal">' + settings.fontSize + 'px</span></label></div>' +
     '<div class="mt rowflex"><label>Daily goal (minutes): <input class="txtin" style="width:90px" id="setGoal" type="number" min="1" max="300" value="' + settings.dailyGoal + '"></label></div>' +
+    '<div class="mt"><strong>Typing Feel</strong><div class="rowflex mt">' +
+    '<label>Typing font: <select class="sel" id="setTypingFont"><option value="default"' + (settings.typingFont === 'default' ? ' selected' : '') + '>Default</option><option value="mono"' + (settings.typingFont === 'mono' ? ' selected' : '') + '>JetBrains Mono</option></select></label>' +
+    '<label>Cursor style: <select class="sel" id="setCaret"><option value="line"' + (settings.caretStyle === 'line' ? ' selected' : '') + '>Line (gliding)</option><option value="block"' + (settings.caretStyle === 'block' ? ' selected' : '') + '>Block</option><option value="underline"' + (settings.caretStyle === 'underline' ? ' selected' : '') + '>Underline</option></select></label>' +
+    '<label>Line spacing: <select class="sel" id="setLineHeight"><option value="normal"' + (settings.lineHeight === 'normal' ? ' selected' : '') + '>Normal</option><option value="relaxed"' + (settings.lineHeight === 'relaxed' ? ' selected' : '') + '>Relaxed</option></select></label>' +
+    '<label><input type="checkbox" id="setZen"' + (settings.zen ? ' checked' : '') + '> Zen mode (hide menus while typing)</label>' +
+    '</div></div>' +
+    '<div class="mt"><strong>Windows</strong><div class="rowflex mt">' +
+    '<label><input type="checkbox" id="setTray"' + (settings.tray ? ' checked' : '') + '> Close button minimises to the system tray (reopen from the tray icon, or press Ctrl+Alt+T for a quick 30-second test)</label>' +
+    '</div></div>' +
     '<div class="mt"><strong>Sounds</strong><div class="rowflex mt">' +
     '<label><input type="checkbox" id="setKeySounds"' + (settings.keySounds ? ' checked' : '') + '> Keyboard click sounds</label>' +
     '<label><input type="checkbox" id="setErrorSounds"' + (settings.errorSounds ? ' checked' : '') + '> Error sounds</label>' +
+    '<label>Sound pack: <select class="sel" id="setPack">' +
+    [['blue', 'Cherry MX Blue (clicky)'], ['brown', 'Cherry MX Brown (soft)'], ['typewriter', 'Typewriter'], ['pop', 'Pop']].map(function (t) { return '<option value="' + t[0] + '"' + (settings.soundPack === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></label>' +
     '<label>Volume: <input type="range" id="setVolume" min="0" max="100" value="' + settings.volume + '"> <span id="volVal">' + settings.volume + '%</span></label></div></div>' +
     '<div class="mt"><button class="btn gradient" id="btnSaveSettings">Save Settings</button></div></div>' +
     '<h2>Backup &amp; Restore</h2><div class="card"><div class="rowflex">' +
@@ -1236,6 +1634,7 @@ function renderSettings() {
     '<h2>Reset Progress</h2><div class="card"><div class="rowflex">' +
     '<button class="btn danger" id="btnResetEn">Reset English Track</button>' +
     '<button class="btn danger" id="btnResetUr">Reset Urdu Track</button>' +
+    '<button class="btn danger" id="btnResetRu">Reset Roman Urdu Track</button>' +
     '<button class="btn danger" id="btnResetAll">Reset EVERYTHING</button></div>' +
     '<p class="small-note">Reset deletes saved progress, books and history for that track on this PC. It cannot be undone.</p></div>');
   $('setFont').addEventListener('input', function () { $('fontVal').textContent = $('setFont').value + 'px'; });
@@ -1249,6 +1648,13 @@ function renderSettings() {
     settings.errorSounds = $('setErrorSounds').checked;
     settings.sound = settings.errorSounds; // keep the legacy field in sync
     settings.volume = parseInt($('setVolume').value, 10);
+    settings.soundPack = $('setPack').value;
+    settings.typingFont = $('setTypingFont').value;
+    settings.caretStyle = $('setCaret').value;
+    settings.lineHeight = $('setLineHeight').value;
+    settings.zen = $('setZen').checked;
+    settings.tray = $('setTray').checked;
+    if (typeof window !== 'undefined' && window.numiTray) window.numiTray.set(settings.tray);
     saveSettings(); applySettings(); applySoundSettings(); renderSettings();
   });
   if (hasBridge) {
@@ -1285,15 +1691,18 @@ function renderSettings() {
   $('btnResetUr').addEventListener('click', function () {
     showConfirm('Reset the Urdu track?', 'All Urdu progress, books and history on this PC will be permanently deleted. This cannot be undone.', 'Reset Urdu', function () { resetTrack('ur'); });
   });
+  $('btnResetRu').addEventListener('click', function () {
+    showConfirm('Reset the Roman Urdu track?', 'All Roman Urdu progress, books and history on this PC will be permanently deleted. This cannot be undone.', 'Reset Roman Urdu', function () { resetTrack('ru'); });
+  });
   $('btnResetAll').addEventListener('click', function () {
-    showConfirm('Reset everything?', 'ALL progress, books and history for both tracks on this PC will be permanently deleted. This cannot be undone.', 'Reset Everything', function () { resetTrack('en'); resetTrack('ur'); });
+    showConfirm('Reset everything?', 'ALL progress, books and history for all tracks on this PC will be permanently deleted. This cannot be undone.', 'Reset Everything', function () { resetTrack('en'); resetTrack('ur'); resetTrack('ru'); });
   });
 }
 
 /* ---------------- sounds + updates init (v1.2) ---------------- */
 function applySoundSettings() {
   if (typeof window !== 'undefined' && window.NumiSounds) {
-    NumiSounds.configure({ keySounds: settings.keySounds, errorSounds: settings.errorSounds, volume: settings.volume / 100 });
+    NumiSounds.configure({ keySounds: settings.keySounds, errorSounds: settings.errorSounds, volume: settings.volume / 100, pack: settings.soundPack || 'brown' });
   }
 }
 function initUpdateBanner() {
@@ -1324,6 +1733,16 @@ function initUpdateBanner() {
 }
 
 /* ---------------- init ---------------- */
+// v2.0: tray preference + Ctrl+Alt+T quick test from the main process.
+if (typeof window !== 'undefined' && window.numiTray) window.numiTray.set(!!settings.tray);
+if (typeof window !== 'undefined' && window.numiApp && window.numiApp.mica) document.body.classList.add('mica');
+if (typeof window !== 'undefined' && window.numiQuick) {
+  window.numiQuick.on(function () {
+    if (!track) setTrack('en');
+    if (currentScreen === 'typing' && S && !S.finished) return;
+    startTimedTest(30);
+  });
+}
 applySettings();
 applySoundSettings();
 refreshNav();

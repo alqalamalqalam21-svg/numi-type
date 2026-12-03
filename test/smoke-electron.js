@@ -2,7 +2,7 @@
  * Boots the REAL main.js + preload.js + src/index.html with a throwaway
  * userData folder and verifies the v1.1 wiring end to end:
  *   - the file-backed store is live (window.NumiStore.isFileBacked)
- *   - the preload bridge reports version 1.3.1
+ *   - the preload bridge reports version 2.0.0
  *   - window.numiFiles.pickAndExtract exists
  *   - a store write + flush lands in <userData>/numitype-data.json
  *   - the embedded Noto Nastaliq Urdu @font-face loads
@@ -40,7 +40,7 @@ app.whenReady().then(async () => {
     console.log('probe:', JSON.stringify(probe));
     if (!probe.hasStore) return fail('window.NumiStore missing');
     if (!probe.fileBacked) return fail('store is not file-backed in Electron');
-    if (probe.version !== '1.3.1') return fail('bridge version is ' + probe.version);
+    if (probe.version !== '2.0.0') return fail('bridge version is ' + probe.version);
     if (!probe.hasPick) return fail('numiFiles.pickAndExtract missing');
     if (!probe.hasUpdate) return fail('numiUpdate bridge missing');
     if (!probe.hasSounds) return fail('NumiSounds missing');

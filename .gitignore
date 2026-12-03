@@ -3,3 +3,7 @@ dist/
 *.log
 .DS_Store
 redesign-shots/
+
+release-v*/
+v20-shots/
+redesign-shots/

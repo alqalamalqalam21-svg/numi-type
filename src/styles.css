@@ -285,7 +285,7 @@ input[type="file"] { color: var(--muted); font-size: var(--fs-sm); }
 label { font-size: var(--fs-base); }
 
 /* home track chooser */
-.track-cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); margin-top: var(--sp-2); }
+.track-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4); margin-top: var(--sp-2); }
 .track-card { padding: var(--sp-6); }
 .track-card .mark {
   width: 52px; height: 52px; border-radius: var(--r-lg); margin-bottom: var(--sp-4);
@@ -302,6 +302,7 @@ label { font-size: var(--fs-base); }
 .feat-ico svg { width: 20px; height: 20px; }
 
 /* ============================ Typing screen ========================= */
+#sidebar, #topbar, #statusbar, .livebar, .typing-actions, .kb { transition: opacity 0.3s ease; }
 .livebar {
   display: flex; align-items: stretch; gap: 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
@@ -317,10 +318,11 @@ label { font-size: var(--fs-base); }
 .typed-panel { background: var(--bg-deep); box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28); cursor: text; }
 .type-text { font-size: var(--typing-size); word-break: break-word; white-space: pre-wrap; }
 .type-text .ch { border-radius: 3px; padding: 0 0.5px; }
-.type-text .ch.ok { color: var(--ok); }
+.type-text .ch.ok { color: var(--text); }
 .type-text .ch.bad { color: var(--err); background: var(--err-bg); text-decoration: underline; text-decoration-color: var(--err); }
-.type-text .ch.cur { background: var(--accent-bg); box-shadow: 0 0 0 1.5px var(--accent); }
-.type-text .ch.todo { color: var(--text); opacity: 0.92; }
+.type-text .ch.cur { background: transparent; box-shadow: none; }
+.type-text .ch.todo { color: var(--muted); }
+.type-text .ch.fixed { color: var(--warn); }
 .urdu-text { font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", "Segoe UI", serif; line-height: 2.2; }
 .typed-panel .type-text .ch.bad { text-decoration: underline; text-decoration-color: var(--err); }
 .blink { animation: blink 1s steps(1) infinite; }
@@ -452,3 +454,71 @@ table.chart .u { font-family: "Noto Nastaliq Urdu", serif; font-size: 19px; }
   .cert-note { margin-top: 14px; }
   .cert-foot { margin-top: 20px; font-style: italic; color: #667; }
 }
+
+
+/* ================= v2.0 ================= */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/fonts/JetBrainsMono.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+/* themes */
+body.th-dracula {
+  --bg: #282A36; --bg-deep: #1E1F29; --surface: #2F3242; --surface-2: #383B4D; --surface-3: #44475A;
+  --border: #44475A; --border-soft: rgba(248, 248, 242, 0.12);
+  --text: #F8F8F2; --muted: #A6ACCD; --faint: #6272A4;
+  --accent: #FF79C6; --accent-ink: #282A36; --accent-bg: rgba(255, 121, 198, 0.13);
+  --grad: linear-gradient(90deg, #FF79C6, #BD93F9);
+  --ok: #50FA7B; --err: #FF5555; --warn: #FFB86C;
+  --ok-bg: rgba(80, 250, 123, 0.10); --err-bg: rgba(255, 85, 85, 0.10); --warn-bg: rgba(255, 184, 108, 0.10);
+}
+body.th-matrix {
+  --bg: #020A02; --bg-deep: #010501; --surface: #071507; --surface-2: #0B200B; --surface-3: #103010;
+  --border: #1D4020; --border-soft: rgba(51, 255, 102, 0.12);
+  --text: #C8FFC8; --muted: #6FBF6F; --faint: #3E7A3E;
+  --accent: #33FF66; --accent-ink: #021202; --accent-bg: rgba(51, 255, 102, 0.12);
+  --grad: linear-gradient(90deg, #33FF66, #99FF33);
+  --ok: #33FF66; --err: #FF5555; --warn: #D4FF4F;
+  --ok-bg: rgba(51, 255, 102, 0.10); --err-bg: rgba(255, 85, 85, 0.10); --warn-bg: rgba(212, 255, 79, 0.08);
+}
+body.th-nord {
+  --bg: #2E3440; --bg-deep: #272C36; --surface: #3B4252; --surface-2: #434C5E; --surface-3: #4C566A;
+  --border: #4C566A; --border-soft: rgba(236, 239, 244, 0.12);
+  --text: #ECEFF4; --muted: #B8C0CE; --faint: #7B88A1;
+  --accent: #88C0D0; --accent-ink: #2E3440; --accent-bg: rgba(136, 192, 208, 0.13);
+  --grad: linear-gradient(90deg, #88C0D0, #81A1C1);
+  --ok: #A3BE8C; --err: #BF616A; --warn: #EBCB8B;
+  --ok-bg: rgba(163, 190, 140, 0.12); --err-bg: rgba(191, 97, 106, 0.12); --warn-bg: rgba(235, 203, 139, 0.10);
+}
+/* monospace typing font + relaxed spacing */
+body.font-mono .type-text:not(.urdu-text) { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+body.lh-relaxed .type-text { line-height: 2.05; }
+/* gliding caret + ghost marker */
+.ref-panel { position: relative; }
+#refText { position: relative; z-index: 1; }
+.glide-caret { position: absolute; left: 0; top: 0; z-index: 2; background: var(--accent); border-radius: 2px; opacity: 0; pointer-events: none; will-change: transform, width, height; }
+body[data-caret="block"] .glide-caret { background: color-mix(in srgb, var(--accent) 38%, transparent); }
+.ghost-caret { position: absolute; left: 0; top: 0; z-index: 2; width: 2px; background: #A78BFA; border-radius: 2px; opacity: 0; pointer-events: none; }
+.ghost-caret::before { content: ""; position: absolute; top: -6px; left: -3px; border: 4px solid transparent; border-top-color: #A78BFA; }
+/* zen mode */
+body.zen #sidebar, body.zen #topbar, body.zen #statusbar,
+body.zen .livebar, body.zen .typing-actions, body.zen .kb { opacity: 0; pointer-events: none; }
+/* racing */
+.race-card { margin-bottom: var(--sp-4); }
+.race-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--sp-2); }
+.race-lane { display: flex; align-items: center; gap: var(--sp-3); margin: 6px 0; }
+.race-name { width: 54px; font-weight: 600; flex: none; }
+.race-pct { width: 44px; text-align: right; flex: none; color: var(--muted); }
+.race-track { position: relative; flex: 1; height: 30px; background: var(--bg-deep); border: 1px solid var(--border-soft); border-radius: 99px; overflow: hidden; }
+.race-track::after { content: ""; position: absolute; right: 5%; top: 0; bottom: 0; width: 3px; background: repeating-linear-gradient(180deg, var(--text) 0 5px, transparent 5px 10px); opacity: 0.5; }
+.race-car { position: absolute; left: 0; top: 4px; transition: left 0.25s linear; line-height: 0; }
+.race-lane.you .race-name { color: var(--ok); }
+/* result analytics */
+.result-sub { margin: var(--sp-5) 0 var(--sp-2); }
+.wpm-chart { width: 100%; height: auto; display: block; }
+.chart-card { margin: var(--sp-3) 0; }
+.ghost-card { margin-bottom: var(--sp-4); }
+/* Windows 11 Mica (class added only when the OS material is active) */
+body.mica { background: color-mix(in srgb, var(--bg) 83%, transparent); }
+body.mica #sidebar { background: color-mix(in srgb, var(--surface) 80%, transparent); }
+body.mica .card, body.mica .panel { background: color-mix(in srgb, var(--surface) 88%, transparent); }
