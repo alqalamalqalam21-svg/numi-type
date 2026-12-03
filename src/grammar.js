@@ -195,7 +195,11 @@ function grammarScore(text, issues) {
   if (words === 0) return 100;
   var penalty = 0;
   issues.forEach(function (i) { penalty += (i.type === 'Spelling' ? 3 : 4); });
-  return Math.max(0, Math.round(100 - penalty));
+  // v1.3.1 (AUDIT P3-23): scale by text length — beyond 30 words the
+  // penalty shrinks in proportion, so a long piece is not failed by a
+  // handful of slips; short pieces score exactly as before.
+  var scaled = penalty * Math.min(1, 30 / words);
+  return Math.max(0, Math.round(100 - scaled));
 }
 
 var GrammarCoach = { check: grammarCheck, applyFix: grammarApplyFix, score: grammarScore, MISSPELLINGS: MISSPELLINGS };

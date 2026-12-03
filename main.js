@@ -157,6 +157,21 @@ function createWindow() {
     }
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+
+  // v1.3.1 window zoom (AUDIT P3-21): Ctrl +/-/0 steps the page zoom for
+  // small screens / weak eyes. Handled in the main process so it works
+  // on every screen — the typing screen's own key handler ignores
+  // Ctrl combos, so nothing conflicts.
+  const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+  win.webContents.on('before-input-event', (event, input) => {
+    if (!(input.control || input.meta) || input.type !== 'keyDown') return;
+    const cur = win.webContents.getZoomFactor();
+    let idx = ZOOMS.findIndex(z => Math.abs(z - cur) < 0.01);
+    if (idx < 0) idx = ZOOMS.indexOf(1);
+    if (input.key === '=' || input.key === '+') { event.preventDefault(); win.webContents.setZoomFactor(ZOOMS[Math.min(ZOOMS.length - 1, idx + 1)]); }
+    else if (input.key === '-' || input.key === '_') { event.preventDefault(); win.webContents.setZoomFactor(ZOOMS[Math.max(0, idx - 1)]); }
+    else if (input.key === '0') { event.preventDefault(); win.webContents.setZoomFactor(1); }
+  });
   setupAutoUpdate(win);
   return win;
 }

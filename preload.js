@@ -22,7 +22,7 @@ try {
 
 contextBridge.exposeInMainWorld('numiApp', {
   platform: process.platform,
-  version: '1.3.0'
+  version: '1.3.1'
 });
 
 contextBridge.exposeInMainWorld('numiData', {

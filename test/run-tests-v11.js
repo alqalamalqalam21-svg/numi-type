@@ -169,7 +169,7 @@ function fakeScheduler() {
   });
   await ok('package.json: version, runtime deps, icon + lib/** wired', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    assert.strictEqual(pkg.version, '1.3.0');
+    assert.strictEqual(pkg.version, '1.3.1');
     assert.ok(pkg.dependencies && pkg.dependencies['pdf-parse'], 'pdf-parse must be a runtime dependency');
     assert.ok(pkg.dependencies && pkg.dependencies.mammoth, 'mammoth must be a runtime dependency');
     assert.strictEqual(pkg.build.win.icon, 'build/icon.ico');

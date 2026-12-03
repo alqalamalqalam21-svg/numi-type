@@ -470,6 +470,7 @@ function startTyping(opts) {
     startedAt: null, elapsedBase: 0, paused: false, finished: false,
     timeLimit: opts.timeLimit || 0, lastKey: null
   };
+  S._typed = S.units.join(''); // v1.3.1: cached typed string (no join per keystroke)
   currentScreen = 'typing'; refreshNav();
   setPageTitle(opts.title);
   var rtl = track === 'ur';
@@ -491,18 +492,19 @@ function startTyping(opts) {
     '<div class="kb" id="kbWrap"></div>'
   );
   renderKb();
+  buildKbMap();
   renderTyping();
   $('btnPause').addEventListener('click', togglePause);
   $('btnRestart').addEventListener('click', function () {
-    S.units = []; S.elapsedBase = 0; S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
-    persistTyped(); renderTyping();
+    S.units = []; S._typed = ''; S.elapsedBase = 0; S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
+    persistTypedNow(); renderTyping();
   });
   $('btnFinish').addEventListener('click', function () { finishTyping(); });
   document.querySelectorAll('.panel').forEach(function (p) { p.addEventListener('click', focusCapture); });
   focusCapture();
 }
 function focusCapture() { var c = $('capture'); if (c) { c.focus({ preventScroll: true }); } }
-function typedStr() { return S ? S.units.join('') : ''; }
+function typedStr() { return S ? (S._typed != null ? S._typed : S.units.join('')) : ''; }
 function elapsedSec() {
   if (!S) return 0;
   var run = S.startedAt ? (Date.now() - S.startedAt) / 1000 : 0;
@@ -512,7 +514,7 @@ function stopTimer() { if (S) { S.elapsedBase = elapsedSec(); S.startedAt = null
 function togglePause() {
   if (!S || S.finished) return;
   if (S.paused) { S.paused = false; S.startedAt = Date.now(); $('btnPause').textContent = 'Pause'; focusCapture(); }
-  else { stopTimer(); S.paused = true; $('btnPause').textContent = 'Resume'; }
+  else { stopTimer(); S.paused = true; persistTypedNow(); $('btnPause').textContent = 'Resume'; }
 }
 setInterval(function () {
   if (!S || S.finished || S.paused || currentScreen !== 'typing') return;
@@ -522,28 +524,92 @@ setInterval(function () {
   }
 }, 250);
 
+function buildTypeDom() {
+  var r = $('refText'), t = $('typedText');
+  if (!r || !t || !S) return false;
+  var target = S.target, frag = document.createDocumentFragment(), spans = [];
+  for (var i = 0; i < target.length; i++) {
+    var sp = document.createElement('span');
+    sp.className = 'ch todo'; sp.textContent = target[i];
+    frag.appendChild(sp); spans.push(sp);
+  }
+  r.innerHTML = ''; r.appendChild(frag);
+  t.innerHTML = '';
+  S._refEl = r; S._typedEl = t; S._refSpans = spans; S._typedSpans = [];
+  S._cursorEl = null; S._placeholderEl = null; S._rendered = null;
+  S._correct = 0; S._errors = 0; S._curIdx = null; S._domTarget = target;
+  return true;
+}
+// v1.3.1 SPEED FIX: the old renderTyping rebuilt the innerHTML of BOTH
+// text panes on every keystroke (one span per character, whole page) —
+// that full DOM rebuild was the typing lag the user felt, worst on long
+// book pages. Now the character spans are built ONCE per session and a
+// keystroke only touches the few spans that changed (common-prefix diff),
+// keeping correct/error counts incrementally as it goes.
 function renderTyping() {
   if (!S) return;
-  var typed = typedStr(), target = S.target;
-  var refHtml = '', typedHtml = '';
-  for (var i = 0; i < target.length; i++) {
-    var cls = 'todo';
-    if (i < typed.length) cls = typed[i] === target[i] ? 'ok' : 'bad';
-    else if (i === typed.length) cls = 'cur';
-    refHtml += '<span class="ch ' + cls + '">' + esc(target[i]) + '</span>';
-    if (i < typed.length) typedHtml += '<span class="ch ' + (typed[i] === target[i] ? 'ok' : 'bad') + '">' + esc(typed[i]) + '</span>';
-  }
-  if (typed.length >= target.length) typedHtml += '';
-  else typedHtml += '<span class="ch cur blink">▌</span>';
   var r = $('refText'), t = $('typedText');
-  if (r) r.innerHTML = refHtml;
-  if (t) t.innerHTML = typedHtml || '<span class="small-note">Start typing…</span>';
+  if (!r || !t) return;
+  if (!S._refSpans || S._refEl !== r || S._domTarget !== S.target) { if (!buildTypeDom()) return; }
+  var typed = typedStr(), target = S.target, prev = S._rendered || '';
+  var p = 0, maxP = Math.min(prev.length, typed.length);
+  while (p < maxP && prev[p] === typed[p]) p++;
+  var i, sp;
+  for (i = prev.length - 1; i >= p; i--) {
+    sp = S._typedSpans[i];
+    if (sp && sp.parentNode) sp.parentNode.removeChild(sp);
+    S._typedSpans.length = i;
+    if (i < target.length) {
+      if (prev[i] === target[i]) S._correct--; else S._errors--;
+      S._refSpans[i].className = 'ch todo';
+    }
+  }
+  if (S._placeholderEl && typed.length > 0) { S._placeholderEl.remove(); S._placeholderEl = null; }
+  for (i = p; i < typed.length; i++) {
+    sp = document.createElement('span');
+    var okc = i < target.length && typed[i] === target[i];
+    sp.className = 'ch ' + (okc ? 'ok' : 'bad');
+    sp.textContent = typed[i];
+    t.appendChild(sp);
+    S._typedSpans[i] = sp;
+    if (i < target.length) {
+      if (okc) S._correct++; else S._errors++;
+      S._refSpans[i].className = 'ch ' + (okc ? 'ok' : 'bad');
+    }
+  }
+  // reference-pane cursor
+  if (S._curIdx != null && S._curIdx !== typed.length && S._curIdx < target.length && S._curIdx >= typed.length) S._refSpans[S._curIdx].className = 'ch todo';
+  if (typed.length < target.length) S._refSpans[typed.length].className = 'ch cur';
+  S._curIdx = typed.length;
+  // typed-pane: blinking cursor, or the start placeholder when empty
+  if (typed.length === 0) {
+    if (S._cursorEl) { S._cursorEl.remove(); S._cursorEl = null; }
+    if (!S._placeholderEl) {
+      S._placeholderEl = document.createElement('span');
+      S._placeholderEl.className = 'small-note'; S._placeholderEl.textContent = 'Start typing\u2026';
+      t.appendChild(S._placeholderEl);
+    }
+  } else if (typed.length < target.length) {
+    if (!S._cursorEl) {
+      S._cursorEl = document.createElement('span');
+      S._cursorEl.className = 'ch cur blink'; S._cursorEl.textContent = '\u258c';
+    }
+    t.appendChild(S._cursorEl); // appendChild moves it to the end if present
+  } else if (S._cursorEl) { S._cursorEl.remove(); S._cursorEl = null; }
+  S._rendered = typed;
   updateLiveBar();
   updateKb();
 }
 function updateLiveBar() {
   if (!S) return;
-  var st = TypingEngine.computeStats(S.target, typedStr(), Math.max(1, elapsedSec()));
+  var st;
+  if (S._correct != null) {
+    // v1.3.1: incremental counts maintained by renderTyping — no full-text scan per keystroke.
+    var typedLen = typedStr().length, secs = Math.max(1, elapsedSec());
+    st = { wpm: Math.round((S._correct / 5) / (secs / 60)), accuracy: typedLen ? Math.round((S._correct / typedLen) * 1000) / 10 : 100, errors: S._errors || 0, progress: S.target.length ? Math.round((typedLen / S.target.length) * 1000) / 10 : 0 };
+  } else {
+    st = TypingEngine.computeStats(S.target, typedStr(), Math.max(1, elapsedSec()));
+  }
   if ($('tWpm')) { $('tWpm').textContent = st.wpm; $('tAcc').textContent = st.accuracy + '%'; $('tErr').textContent = st.errors; $('tProg').textContent = Math.floor(st.progress) + '%'; $('tBar').style.width = st.progress + '%'; }
   var s = Math.floor(elapsedSec());
   if ($('tTime')) $('tTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -565,6 +631,7 @@ function updateCapsWarn(e) {
     warn.classList.toggle('caps-strong', S && S.track === 'ur');
   }
 }
+window.addEventListener('beforeunload', function () { persistTypedNow(); });
 document.addEventListener('keyup', function (e) {
   if (S && currentScreen === 'typing') updateCapsWarn(e);
 });
@@ -578,7 +645,7 @@ document.addEventListener('keydown', function (e) {
   updateCapsWarn(e);
   if (e.key === 'Backspace') {
     e.preventDefault();
-    if (S.units.length) { S.units.pop(); persistTyped(); renderTyping(); }
+    if (S.units.length) { var popped = S.units.pop(); S._typed = S._typed.slice(0, S._typed.length - popped.length); persistTyped(); renderTyping(); }
     return;
   }
   if (e.key.length !== 1) return; // Shift, CapsLock, arrows… do nothing
@@ -592,6 +659,7 @@ document.addEventListener('keydown', function (e) {
   var pos = typedStr().length;
   if (pos + unit.length > S.target.length) return;
   S.units.push(unit);
+  S._typed += unit;
   S.lastKey = e.key;
   // v1.2 keyboard sounds: click on a correct key, soft error sound on a
   // wrong one (both fire-and-forget via NumiSounds; see sounds.js).
@@ -602,8 +670,27 @@ document.addEventListener('keydown', function (e) {
   if (typedStr().length >= S.target.length) finishTyping();
 });
 
+var _persistTimer = null;
+// v1.3.1: persisting serialised the whole progress object on EVERY
+// keystroke — part of the typing lag. Now keystrokes only schedule a
+// save (~0.7s after the last key); pause/finish/restart/unload flush
+// immediately via persistTypedNow(), so no position is ever lost.
 function persistTyped() {
   if (!S) return;
+  if (_persistTimer) clearTimeout(_persistTimer);
+  _persistTimer = setTimeout(function () { _persistTimer = null; persistTypedNow(); }, 700);
+}
+function persistTypedNow() {
+  if (_persistTimer) { clearTimeout(_persistTimer); _persistTimer = null; }
+  if (!S) return;
+  // v1.3.1 hardening: a stored progress object from an older version may
+  // lack a track bucket — create what's missing instead of throwing
+  // (a throw here once froze the typing screen before it could render).
+  var tp = progress[S.track];
+  if (!tp) { tp = progress[S.track] = { lessons: {}, stories: {}, paragraphs: {} }; }
+  if (!tp.lessons) tp.lessons = {};
+  if (!tp.stories) tp.stories = {};
+  if (!tp.paragraphs) tp.paragraphs = {};
   var typed = typedStr();
   // v1.2 (AUDIT P1-4): persist ONLY the small state key that changed.
   // The books key (which holds every book's full text) is never written
@@ -615,7 +702,7 @@ function persistTyped() {
     sp.chapters = sp.chapters || {}; sp.chapters[S.chapter] = sp.chapters[S.chapter] || {}; sp.chapters[S.chapter].typed = typed;
     progress[S.track].stories[S.storyId] = sp; saveProgress();
   } else if (S.kind === 'book') {
-    var st = bookState[S.track][S.bookId];
+    var st = bookState[S.track] && bookState[S.track][S.bookId];
     if (st) { st.pageTyped = st.pageTyped || {}; st.pageTyped[S.page] = typed; saveBookState(); }
   }
   // speedtest / drill: nothing to resume, nothing to persist per keystroke.
@@ -674,21 +761,43 @@ function renderKb() {
     '<p class="small-note" style="text-align:center">Key colours show which FINGER presses each key — learn the colours and your fingers will find the keys without looking.</p>';
   }
 }
+var KB_MAP = null, KB_PREV = { next: null, active: null };
+function buildKbMap() {
+  var wrap = $('kbWrap'); KB_MAP = {}; KB_PREV = { next: null, active: null };
+  if (!wrap) return;
+  wrap.querySelectorAll('.key').forEach(function (el) { KB_MAP[el.getAttribute('data-key')] = el; });
+}
 function updateKb() {
   var wrap = $('kbWrap'); if (!wrap || !S) return;
   var nextChar = S.target[typedStr().length];
   var nextKey = null;
   if (nextChar) nextKey = S.track === 'ur' ? PhoneticUrdu.keyForChar(nextChar) : (nextChar === ' ' ? ' ' : nextChar.toLowerCase());
-  wrap.querySelectorAll('.key').forEach(function (el) {
-    var k = el.getAttribute('data-key');
-    el.classList.toggle('next', !!nextKey && k === nextKey);
-    el.classList.toggle('active', !!S.lastKey && k === S.lastKey.toLowerCase());
-  });
+  var activeKey = S.lastKey ? S.lastKey.toLowerCase() : null;
+  if (!KB_MAP) { // fallback for any keyboard not built by renderKb
+    wrap.querySelectorAll('.key').forEach(function (el) {
+      var k = el.getAttribute('data-key');
+      el.classList.toggle('next', !!nextKey && k === nextKey);
+      el.classList.toggle('active', !!activeKey && k === activeKey);
+    });
+    return;
+  }
+  // v1.3.1: touch only the keys whose highlight actually changed.
+  if (KB_PREV.next !== nextKey) {
+    if (KB_PREV.next && KB_MAP[KB_PREV.next]) KB_MAP[KB_PREV.next].classList.remove('next');
+    if (nextKey && KB_MAP[nextKey]) KB_MAP[nextKey].classList.add('next');
+    KB_PREV.next = nextKey;
+  }
+  if (KB_PREV.active !== activeKey) {
+    if (KB_PREV.active && KB_MAP[KB_PREV.active]) KB_MAP[KB_PREV.active].classList.remove('active');
+    if (activeKey && KB_MAP[activeKey]) KB_MAP[activeKey].classList.add('active');
+    KB_PREV.active = activeKey;
+  }
 }
 
 /* ---------------- finish + result report ---------------- */
 function finishTyping() {
   if (!S || S.finished) return;
+  persistTypedNow();
   stopTimer(); S.finished = true;
   var typed = typedStr();
   var stats = TypingEngine.computeStats(S.target, typed, Math.max(1, elapsedSec()));
@@ -826,6 +935,28 @@ function showResult(stats, gate) {
   }
   $('resultModal').classList.remove('hidden');
 }
+$('btnResultPrint').addEventListener('click', function () {
+  if (!lastResult) return;
+  var st = lastResult.stats, s = lastResult.session, sheet = $('printSheet');
+  if (!sheet) return;
+  var d = new Date();
+  sheet.innerHTML =
+    '<div class="cert">' +
+      '<div class="cert-logo">NUMI TYPE</div>' +
+      '<div class="cert-sub">Typing Result Certificate</div>' +
+      '<div class="cert-title">' + esc(s.title) + '</div>' +
+      '<div class="cert-date">' + d.toLocaleDateString() + ' &middot; ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</div>' +
+      '<div class="cert-grid">' +
+        '<div><div class="cert-big">' + st.wpm + '</div><div class="cert-lbl">Words Per Minute</div></div>' +
+        '<div><div class="cert-big">' + st.accuracy + '%</div><div class="cert-lbl">Accuracy</div></div>' +
+        '<div><div class="cert-big">' + st.errors + '</div><div class="cert-lbl">Errors</div></div>' +
+        '<div><div class="cert-big">' + st.seconds + 's</div><div class="cert-lbl">Time</div></div>' +
+      '</div>' +
+      '<p class="cert-note">Best correct streak: ' + st.bestStreak + ' characters &middot; Result: ' + (lastResult.gate.passed ? 'PASSED' : (lastResult.gate.counted ? 'Completed' : 'Practice')) + '</p>' +
+      '<p class="cert-foot">Generated by NUMI TYPE &mdash; keep practising, every keystroke counts.</p>' +
+    '</div>';
+  window.print();
+});
 $('btnResultNext').addEventListener('click', function () {
   $('resultModal').classList.add('hidden');
   if (lastResult && lastResult.next) lastResult.next.start();

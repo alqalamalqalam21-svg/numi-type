@@ -318,7 +318,7 @@ label { font-size: var(--fs-base); }
 .type-text { font-size: var(--typing-size); word-break: break-word; white-space: pre-wrap; }
 .type-text .ch { border-radius: 3px; padding: 0 0.5px; }
 .type-text .ch.ok { color: var(--ok); }
-.type-text .ch.bad { color: var(--err); background: var(--err-bg); }
+.type-text .ch.bad { color: var(--err); background: var(--err-bg); text-decoration: underline; text-decoration-color: var(--err); }
 .type-text .ch.cur { background: var(--accent-bg); box-shadow: 0 0 0 1.5px var(--accent); }
 .type-text .ch.todo { color: var(--text); opacity: 0.92; }
 .urdu-text { font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", "Segoe UI", serif; line-height: 2.2; }
@@ -433,4 +433,22 @@ table.chart .u { font-family: "Noto Nastaliq Urdu", serif; font-size: 19px; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+}
+
+/* v1.3.1 — print result certificate: only the sheet prints */
+.print-only { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  #printSheet, #printSheet * { visibility: visible; }
+  #printSheet { display: block; position: absolute; inset: 0; padding: 24px; }
+  .cert { border: 3px double #1f3a93; border-radius: 14px; padding: 36px 40px; text-align: center; font-family: Georgia, serif; color: #122; }
+  .cert-logo { font-size: 30px; font-weight: 800; letter-spacing: 3px; color: #1f3a93; }
+  .cert-sub { font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: #667; margin-top: 2px; }
+  .cert-title { font-size: 22px; font-weight: 700; margin-top: 22px; }
+  .cert-date { color: #667; margin-top: 4px; }
+  .cert-grid { display: flex; justify-content: center; gap: 42px; margin: 26px 0 8px; }
+  .cert-big { font-size: 30px; font-weight: 800; color: #1f3a93; }
+  .cert-lbl { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #667; }
+  .cert-note { margin-top: 14px; }
+  .cert-foot { margin-top: 20px; font-style: italic; color: #667; }
 }
