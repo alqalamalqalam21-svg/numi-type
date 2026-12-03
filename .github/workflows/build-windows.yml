@@ -38,3 +38,31 @@ jobs:
             dist/*.yml
             dist/*.blockmap
           if-no-files-found: error
+
+  # Microsoft Store package (.appx). Microsoft signs Store apps itself, so
+  # this package needs no certificate from us. The job is independent and
+  # its build step may fail without affecting the main installer above.
+  build-store-package:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build the Microsoft Store package (APPX)
+        continue-on-error: true
+        run: npx electron-builder --win appx
+
+      - name: Upload the Store package as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NUMI-TYPE-Store-Package
+          path: dist/*.appx
+          if-no-files-found: warn

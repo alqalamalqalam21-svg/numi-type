@@ -22,7 +22,7 @@ try {
 
 contextBridge.exposeInMainWorld('numiApp', {
   platform: process.platform,
-  version: '2.0.1',
+  version: '2.1.0',
   mica: process.argv.indexOf('--numi-mica=1') >= 0
 });
 

@@ -75,7 +75,52 @@
       } catch (e) { /* localStorage unavailable: nothing to migrate */ }
     }
 
+    // ---- v2.1 PROFILES ----
+    // Progress-like keys are stored per profile under
+    // 'numitype_pf_<id>_<key>'; settings stay shared. The registry lives
+    // in 'numitype_profiles'. Existing (pre-profile) data is adopted by
+    // the first profile, so an upgrade loses nothing.
+    var PROFILE_KEYS = ['progress', 'sessions', 'books', 'bookState', 'fwHistory', 'freewrite_text', 'track'];
+    var REG_KEY = 'numitype_profiles';
+    var profiles = null;
+    var profileDirty = [];
+    function saveRegistry() {
+      data[REG_KEY] = JSON.stringify(profiles);
+      profileDirty.push(REG_KEY);
+      // after start-up, `dirty` is the live persist queue — mark it there
+      // too, or registry changes would never reach the file.
+      if (typeof dirty !== 'undefined' && dirty) dirty[REG_KEY] = true;
+    }
+    function scopedKey(k) {
+      if (!profiles || k.indexOf(PREFIX) !== 0) return k;
+      var suffix = k.slice(PREFIX.length);
+      if (PROFILE_KEYS.indexOf(suffix) < 0) return k;
+      return PREFIX + 'pf_' + profiles.active + '_' + suffix;
+    }
+    (function initProfiles() {
+      try { profiles = data[REG_KEY] ? JSON.parse(data[REG_KEY]) : null; } catch (e) { profiles = null; }
+      if (!profiles || !Array.isArray(profiles.list) || !profiles.list.length) {
+        var nm = 'Profile 1';
+        try {
+          var st = data[PREFIX + 'settings'] ? JSON.parse(data[PREFIX + 'settings']) : null;
+          if (st && st.userName) nm = String(st.userName);
+        } catch (e) { /* keep default name */ }
+        profiles = { list: [{ id: 'p1', name: nm }], active: 'p1' };
+        PROFILE_KEYS.forEach(function (suffix) {
+          var legacy = PREFIX + suffix, scoped = PREFIX + 'pf_p1_' + suffix;
+          if (Object.prototype.hasOwnProperty.call(data, legacy)) {
+            data[scoped] = data[legacy];
+            delete data[legacy];
+            profileDirty.push(scoped); profileDirty.push(legacy);
+          }
+        });
+        saveRegistry();
+      }
+      if (!profiles.list.some(function (p) { return p.id === profiles.active; })) profiles.active = profiles.list[0].id;
+    })();
+
     var dirty = {}; // key -> true (value read from `data` at flush; absent = deleted)
+    profileDirty.forEach(function (k) { dirty[k] = true; });
     Object.keys(data).forEach(function (k) { if (migrated) dirty[k] = true; });
 
     var timer = null;
@@ -104,15 +149,49 @@
       if (timer !== null) cancel(timer);
       timer = schedule(function () { timer = null; persistNow(false); }, debounceMs);
     }
-    if (migrated) persistNow(true); // write migrated data to disk immediately
+    if (migrated || profileDirty.length) persistNow(true); // write migrated / profile-adopted data to disk immediately
 
     return {
       isFileBacked: true,
       recovered: !!bridge.recovered,
       migrated: migrated,
-      getItem: function (k) { return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null; },
-      setItem: function (k, v) { data[k] = String(v); dirty[k] = true; persistSoon(); },
-      removeItem: function (k) { if (k in data) { delete data[k]; dirty[k] = true; persistSoon(); } },
+      getItem: function (k) { var sk = scopedKey(k); return Object.prototype.hasOwnProperty.call(data, sk) ? data[sk] : null; },
+      setItem: function (k, v) { var sk = scopedKey(k); data[sk] = String(v); dirty[sk] = true; persistSoon(); },
+      removeItem: function (k) { var sk = scopedKey(k); if (sk in data) { delete data[sk]; dirty[sk] = true; persistSoon(); } },
+      // v2.1 profile API (file-backed store)
+      profiles: function () { return JSON.parse(JSON.stringify(profiles)); },
+      activeProfile: function () { return profiles.list.find(function (p) { return p.id === profiles.active; }) || profiles.list[0]; },
+      addProfile: function (name) {
+        var id = 'p' + Date.now().toString(36);
+        profiles.list.push({ id: id, name: String(name || 'Profile').slice(0, 40) || 'Profile' });
+        saveRegistry(); persistSoon();
+        return id;
+      },
+      renameProfile: function (id, name) {
+        var p = profiles.list.find(function (x) { return x.id === id; });
+        if (!p) return false;
+        p.name = String(name || p.name).slice(0, 40) || p.name;
+        saveRegistry(); persistSoon();
+        return true;
+      },
+      removeProfile: function (id) {
+        if (profiles.list.length <= 1) return false;
+        if (!profiles.list.some(function (x) { return x.id === id; })) return false;
+        PROFILE_KEYS.forEach(function (suffix) {
+          var sk = PREFIX + 'pf_' + id + '_' + suffix;
+          if (sk in data) { delete data[sk]; dirty[sk] = true; }
+        });
+        profiles.list = profiles.list.filter(function (x) { return x.id !== id; });
+        if (profiles.active === id) profiles.active = profiles.list[0].id;
+        saveRegistry(); persistSoon();
+        return true;
+      },
+      setActiveProfile: function (id) {
+        if (!profiles.list.some(function (x) { return x.id === id; })) return false;
+        profiles.active = id;
+        saveRegistry();
+        return true;
+      },
       flush: function () {
         if (timer !== null) { cancel(timer); timer = null; }
         persistNow(true);

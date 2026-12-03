@@ -41,6 +41,14 @@
       "provider": "github",
       "owner": "alqalamalqalam21-svg",
       "repo": "numi-type"
+    },
+    "appx": {
+      "identityName": "NUMI-TYPE-Typing-Trainer",
+      "publisher": "CN=NUMI TYPE",
+      "publisherDisplayName": "NUMI TYPE",
+      "applicationId": "NUMITYPE",
+      "displayName": "NUMI TYPE",
+      "description": "NUMI TYPE \u2014 typing trainer (English, Urdu, Roman Urdu)"
     }
   },
   "description": "NUMI TYPE \u2014 Windows typing app: English + Phonetic Urdu lessons, stories, huge books and a grammar coach.",
@@ -55,9 +63,9 @@
     "dist": "electron-builder --win nsis",
     "pack": "electron-builder --dir",
     "start": "electron .",
-    "test": "node test/run-tests.js && node test/run-tests-v11.js && node test/run-tests-v12.js && node test/run-tests-v20.js"
+    "test": "node test/run-tests.js && node test/run-tests-v11.js && node test/run-tests-v12.js && node test/run-tests-v20.js && node test/run-tests-v21.js"
   },
-  "version": "2.0.1",
+  "version": "2.1.0",
   "dependencies": {
     "electron-updater": "^6.8.11",
     "mammoth": "^1.13.0",

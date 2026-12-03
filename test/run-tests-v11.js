@@ -80,7 +80,9 @@ function fakeScheduler() {
     assert.strictEqual(store.getItem('other_app_key'), null); // only numitype_ keys migrate
     assert.strictEqual(syncSaves.length, 1); // migrated data written to disk immediately
     const written = JSON.parse(syncSaves[0]);
-    assert.strictEqual(written.numitype_track, '"ur"');
+    // v2.1: legacy keys are adopted by Profile 1 under scoped names
+    assert.strictEqual(written.numitype_pf_p1_track, '"ur"');
+    assert.ok(JSON.parse(written.numitype_profiles).list[0].id === 'p1');
   });
   await ok('set/get roundtrip + debounced async persist', () => {
     const saves = [];
@@ -103,6 +105,10 @@ function fakeScheduler() {
     const bridge = { initial: {}, save: () => {}, saveSync: j => { syncSaves.push(j); return true; } };
     const sched = fakeScheduler();
     const store = createNumiStore({ bridge, local: fakeLocal(), schedule: sched.schedule, cancel: sched.cancel });
+    // v2.1: creating the store writes the new profile registry immediately
+    assert.strictEqual(syncSaves.length, 1);
+    assert.ok(JSON.parse(syncSaves[0]).numitype_profiles);
+    syncSaves.length = 0;
     store.setItem('numitype_c', '3');
     assert.ok(sched.hasPending());
     store.flush();

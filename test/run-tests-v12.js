@@ -222,11 +222,14 @@ function assertUrduTypable(t, label) {
     let pending = null;
     const store = createNumiStore({ bridge, local: null, schedule: fn => { pending = fn; return 1; }, cancel: () => { pending = null; } });
     assert.strictEqual(store.recovered, true); // recovery flag is surfaced
+    // v2.1: the one-time profile adoption is written synchronously at startup
+    assert.ok(keySaves.some(function (c) { return !!c.numitype_profiles; }), 'profile registry persisted');
+    keySaves.length = 0;
     store.setItem('numitype_progress', '"p2"');
     assert.strictEqual(keySaves.length, 0); // debounced
     pending();
     assert.strictEqual(keySaves.length, 1);
-    assert.deepStrictEqual(keySaves[0], { numitype_progress: '"p2"' }); // books NOT re-sent
+    assert.deepStrictEqual(keySaves[0], { numitype_pf_p1_progress: '"p2"' }); // books NOT re-sent
     store.flush();
   });
 

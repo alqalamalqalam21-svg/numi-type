@@ -167,9 +167,29 @@ document.querySelectorAll('.nav-btn').forEach(function (b) {
 });
 
 /* ---------------- home / dashboard ---------------- */
+function profileApi() {
+  return (typeof window !== 'undefined' && window.NumiStore && typeof window.NumiStore.profiles === 'function') ? window.NumiStore : null;
+}
 function renderHome() {
+  var api = profileApi();
+  var greetName = api ? api.activeProfile().name : settings.userName;
+  var profilesHtml = '';
+  if (api) {
+    var reg = api.profiles();
+    profilesHtml =
+      '<div class="card profiles-card"><div class="rowflex"><strong>Profile: ' + esc(api.activeProfile().name) + '</strong>' +
+      reg.list.map(function (p) {
+        return '<button class="btn' + (p.id === reg.active ? ' gradient' : '') + '" data-prof="' + p.id + '"' + (p.id === reg.active ? ' disabled' : '') + '>' + esc(p.name) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="rowflex mt"><input class="txtin" id="profName" type="text" placeholder="Profile name" style="max-width:220px">' +
+      '<button class="btn" id="btnProfNew">New Profile</button>' +
+      '<button class="btn" id="btnProfRename">Rename Current</button>' +
+      '<button class="btn danger" id="btnProfDelete">Delete Current</button></div>' +
+      '<p class="small-note">Every profile has its OWN progress, books and history — like separate users on this PC. Theme and sound settings are shared. Switching reloads the app.</p></div>';
+  }
   view(
-    '<h1>Welcome to NUMI TYPE' + (settings.userName ? ', ' + esc(settings.userName) : '') + '</h1>' +
+    '<h1>Welcome to NUMI TYPE' + (greetName && greetName !== 'Profile 1' ? ', ' + esc(greetName) : '') + '</h1>' +
+    profilesHtml +
     '<p class="sub">Improve your typing speed and accuracy with lessons, full stories and entire books — in English and in Phonetic Urdu. Choose your track:</p>' +
     '<div class="track-cards">' +
       '<div class="card clickable track-card" id="pickEn"><div class="mark">EN</div><h2>English Typing</h2>' +
@@ -191,6 +211,32 @@ function renderHome() {
       '<div class="card"><div class="feat-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.9M10.5 10h3M17.1 10H18M6 14h.9M17.1 14H18M9.5 14h5"/></svg></div><div><strong>Phonetic Urdu</strong> — full Urdu typing without an Urdu keyboard.</div></div>' +
     '</div>'
   );
+  var api2 = profileApi();
+  if (api2) {
+    document.querySelectorAll('[data-prof]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (api2.setActiveProfile(b.getAttribute('data-prof'))) { api2.flush(); location.reload(); }
+      });
+    });
+    $('btnProfNew').addEventListener('click', function () {
+      var name = $('profName').value.trim();
+      if (!name) { $('profName').focus(); return; }
+      var id = api2.addProfile(name);
+      api2.setActiveProfile(id); api2.flush(); location.reload();
+    });
+    $('btnProfRename').addEventListener('click', function () {
+      var name = $('profName').value.trim();
+      if (!name) { $('profName').focus(); return; }
+      api2.renameProfile(api2.profiles().active, name); api2.flush(); renderHome();
+    });
+    $('btnProfDelete').addEventListener('click', function () {
+      var reg2 = api2.profiles();
+      if (reg2.list.length <= 1) return;
+      showConfirm('Delete this profile?', 'The current profile and ALL its progress, books and history will be permanently deleted. This cannot be undone.', 'Delete Profile', function () {
+        api2.removeProfile(reg2.active); api2.flush(); location.reload();
+      });
+    });
+  }
   $('pickEn').addEventListener('click', function () { setTrack('en'); });
   $('pickUr').addEventListener('click', function () { setTrack('ur'); });
   var pr = $('pickRu'); if (pr) pr.addEventListener('click', function () { setTrack('ru'); });
