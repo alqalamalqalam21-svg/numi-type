@@ -558,3 +558,83 @@ body.mica .card, body.mica .panel { background: color-mix(in srgb, var(--surface
 .type-text:not(.urdu-text) .ch.wbad { background: var(--err-bg); }
 /* Endless Mode banner */
 .endless-card { margin-bottom: var(--sp-4); border-left: 3px solid var(--accent); }
+
+/* ================= v4.0 ================= */
+/* Full Focus: when any typing session starts, all chrome hides and
+   only the typing area + live HUD remain. Esc or finishing restores
+   it (class removed in app.js). The live HUD is forced visible even
+   when Zen mode is also on — the HUD is part of the spec. */
+body.focus-mode #sidebar, body.focus-mode #topbar, body.focus-mode #statusbar { display: none; }
+body.focus-mode #main { padding-top: var(--sp-5); }
+body.focus-mode .livebar { opacity: 1 !important; pointer-events: none; }
+body.focus-mode #view { max-width: 900px; }
+
+/* Monkeytype-style quick-settings bar (Speed Test screen) */
+.qt-card { padding: var(--sp-4) var(--sp-5); }
+.qt-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-5);
+  background: var(--bg-deep); border: 1px solid var(--border-soft);
+  border-radius: 99px; padding: 6px var(--sp-4); margin-bottom: var(--sp-4);
+}
+.qt-group { display: flex; align-items: center; gap: 2px; }
+.qt-btn {
+  background: transparent; border: none; color: var(--faint); cursor: pointer;
+  font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 99px;
+}
+.qt-btn:hover { color: var(--text); }
+.qt-btn.on { color: var(--accent); }
+.qt-btn:disabled { opacity: 0.35; cursor: default; }
+.qt-custom {
+  width: 76px; background: var(--surface-2); border: 1px solid var(--border-soft);
+  border-radius: 99px; color: var(--text); padding: 4px 10px; font-size: 13px;
+}
+.qt-custom-label { display: block; margin-top: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.qt-custom-label textarea { margin-top: var(--sp-2); width: 100%; }
+
+/* Monkeytype-style result hero */
+.mt-hero { display: flex; align-items: baseline; gap: var(--sp-6); margin-bottom: var(--sp-4); }
+.mt-wpm { font-size: 56px; font-weight: 800; color: var(--accent); line-height: 1; }
+.mt-wpm span { font-size: 18px; font-weight: 600; color: var(--muted); }
+.mt-acc { font-size: 34px; font-weight: 700; color: var(--text); line-height: 1; }
+.mt-acc span { font-size: 15px; font-weight: 600; color: var(--muted); }
+
+/* TypingClub-style lesson path */
+.lesson-path { position: relative; }
+.lesson-path::before {
+  content: ""; position: absolute; left: 27px; top: 12px; bottom: 12px;
+  width: 2px; background: var(--border); border-radius: 2px;
+}
+.lesson-node { position: relative; }
+.level-badge {
+  width: 34px; height: 34px; flex: 0 0 34px; border-radius: 99px; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface-3); color: var(--text); font-weight: 700; font-size: 14px;
+  border: 2px solid var(--border);
+}
+.level-badge.done { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.stars { display: inline-flex; gap: 1px; margin-right: var(--sp-2); }
+.stars .star { color: var(--faint); opacity: 0.45; font-size: 15px; line-height: 1; }
+.stars .star.on { color: var(--warn); opacity: 1; }
+
+/* TypeRush-style race: highlighted player lane, live position, podium */
+.race-lane.you .race-track { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok); background: var(--ok-bg); }
+.race-lane.you .race-name { color: var(--ok); font-weight: 700; }
+.race-car { transition: left 0.3s linear; }
+.race-pos { font-weight: 700; color: var(--muted); }
+.race-pos.leading { color: var(--ok); }
+.podium { display: flex; align-items: flex-end; gap: var(--sp-3); margin-top: var(--sp-4); }
+.podium-step { flex: 1; text-align: center; }
+.podium-step .podium-car { line-height: 0; margin-bottom: 2px; }
+.podium-step.you .podium-name { color: var(--ok); font-weight: 700; }
+.podium-name { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 4px; }
+.podium-bar {
+  background: var(--surface-3); border: 1px solid var(--border); border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0; display: flex; align-items: flex-start;
+  justify-content: center; padding-top: 5px; font-weight: 800; color: var(--text);
+}
+.podium-step.you .podium-bar { background: var(--ok-bg); border-color: var(--ok); }
+.podium-4th { margin-top: var(--sp-2); }
+
+/* Profile page table */
+.profile-table { width: 100%; }
+.profile-table td strong { color: var(--accent); }

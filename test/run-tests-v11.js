@@ -1,13 +1,12 @@
 /* NUMI TYPE — v1.1 upgrade tests (node). Run via: npm test (second suite)
- * Covers: PDF/DOCX/TXT extraction (lib/extract.js), the file-backed
- * storage shim (src/storage.js), the app icon, and the embedded font.
- */
+ * Covers: the file-backed storage shim (src/storage.js), the app icon,
+ * and the embedded font. (The PDF/DOCX/TXT extraction tests were removed
+ * in v4.0 together with Book Mode and lib/extract.js.) */
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const Extract = require('../lib/extract.js');
 const { createNumiStore } = require('../src/storage.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -39,33 +38,6 @@ function fakeScheduler() {
 }
 
 (async () => {
-  console.log('v1.1 — Book extraction (PDF / DOCX / TXT):');
-  await ok('PDF: English text extracted exactly', async () => {
-    const text = await Extract.extractText('pdf', fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.pdf')));
-    assert.ok(text.includes(EN_TEXT), 'missing English in: ' + JSON.stringify(text));
-  });
-  await ok('PDF: Urdu text extracted (fixture stores it in visual order — reversed)', async () => {
-    const text = await Extract.extractText('pdf', fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.pdf')));
-    // fpdf2 has no bidi shaping, so the fixture's Urdu line is stored in
-    // visual order; extraction returns it reversed. Reversing must give
-    // back the exact known Urdu phrase, word for word.
-    const reversed = text.split('').reverse().join('');
-    assert.ok(reversed.includes(UR_TEXT), 'Urdu not found in PDF extraction: ' + JSON.stringify(text));
-    assert.ok(text.includes('باتک'), 'reversed کتاب (باتک) missing — Urdu glyphs did not extract at all');
-  });
-  await ok('DOCX: English AND Urdu extracted in logical order', async () => {
-    const text = await Extract.extractText('docx', fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.docx')));
-    assert.ok(text.includes(EN_TEXT), 'missing English in: ' + JSON.stringify(text));
-    assert.ok(text.includes(UR_TEXT), 'missing Urdu in: ' + JSON.stringify(text));
-  });
-  await ok('TXT: extracted and normalised (blank lines collapsed)', async () => {
-    const text = await Extract.extractText('.txt', Buffer.from('  line1  \n\n\n\n\nline2   with    spaces  '));
-    assert.strictEqual(text, 'line1\n\nline2 with spaces');
-  });
-  await ok('unsupported extension throws a clear error', async () => {
-    await assert.rejects(() => Extract.extractText('epub', Buffer.from('x')), /Unsupported file type/);
-  });
-
   console.log('v1.1 — File-backed storage shim:');
   await ok('migration: v1.0 localStorage numitype_ data moves into the file store', () => {
     const saves = [], syncSaves = [];
@@ -179,8 +151,8 @@ function fakeScheduler() {
     const pv = /version: '([0-9.]+)'/.exec(preloadSrc);
     assert.ok(pv, 'preload version found');
     assert.strictEqual(pkg.version, pv[1]); // package.json and preload must agree
-    assert.ok(pkg.dependencies && pkg.dependencies['pdf-parse'], 'pdf-parse must be a runtime dependency');
-    assert.ok(pkg.dependencies && pkg.dependencies.mammoth, 'mammoth must be a runtime dependency');
+    assert.ok(!(pkg.dependencies && pkg.dependencies['pdf-parse']), 'pdf-parse must NOT ship any more (Book Mode removed in v4.0)');
+    assert.ok(!(pkg.dependencies && pkg.dependencies.mammoth), 'mammoth must NOT ship any more (Book Mode removed in v4.0)');
     assert.strictEqual(pkg.build.win.icon, 'build/icon.ico');
     assert.strictEqual(pkg.build.nsis.installerIcon, 'build/icon.ico');
     assert.ok(pkg.build.files.includes('lib/**/*'), 'lib/** missing from build files');

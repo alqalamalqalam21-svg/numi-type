@@ -56,13 +56,13 @@ t('analyzeSession: key latency averages per expected key', () => {
 });
 
 console.log('v2.0 — content:');
-t('Roman Urdu track content exists and is Latin-only', () => {
-  assert.ok(D.RU_LESSONS.length >= 8 && D.RU_PARAGRAPHS.length >= 5 && D.RU_STORIES.length >= 1);
-  const all = D.RU_LESSONS.concat(D.RU_PARAGRAPHS).map(x => x.text).join(' ');
-  assert.ok(!/[^\x00-\x7F]/.test(all), 'RU content must be plain Latin (keyboard-typable)');
+t('Roman Urdu track content is GONE (removed in v4.0)', () => {
+  assert.strictEqual(D.RU_LESSONS, undefined);
+  assert.strictEqual(D.RU_PARAGRAPHS, undefined);
+  assert.strictEqual(D.RU_STORIES, undefined);
 });
 t('quotes and code snippets are present and typable', () => {
-  assert.ok(D.QUOTES.length >= 10 && D.QUOTES_RU.length >= 4);
+  assert.ok(D.QUOTES.length >= 10 && D.QUOTES_RU === undefined); // QUOTES_RU removed in v4.0
   ['python', 'javascript', 'cpp', 'html'].forEach(lang => {
     assert.ok(D.CODE_SNIPPETS[lang].length >= 3, lang);
     D.CODE_SNIPPETS[lang].forEach(s => assert.ok(!/[^\x00-\x7F]/.test(s.replace(/\\n/g, '')), lang + ' ascii'));

@@ -316,6 +316,97 @@ function clerkVerdict(netWpm, accuracy) {
   return { required: CLERK_PASS_WPM, netWpm: w, accuracy: accuracy, passed: w >= CLERK_PASS_WPM };
 }
 
+/* ------------------------------------------------------------------ */
+/* v4.0 — Monkeytype-style word generation. Builds a test text of     */
+/* exactly `count` words from a word pool. Options:                   */
+/*   punctuation: capitalise sentence starts and sprinkle . , ! ? ; : */
+/*   numbers:     ~12% of tokens become 2–3 digit numbers             */
+/* `rand` is injectable so tests can be deterministic.                */
+/* ------------------------------------------------------------------ */
+function generateWords(pool, count, opts, rand) {
+  opts = opts || {};
+  var random = typeof rand === 'function' ? rand : Math.random;
+  var src = (pool && pool.length) ? pool : ['the'];
+  var out = [];
+  var sentenceStart = true;
+  for (var i = 0; i < count; i++) {
+    var w, isNum = false;
+    if (opts.numbers && random() < 0.12) {
+      w = String(10 + Math.floor(random() * 990)); // 10..999
+      isNum = true;
+    } else {
+      w = String(src[Math.floor(random() * src.length)]);
+    }
+    if (opts.punctuation) {
+      if (!isNum && sentenceStart && w.length) w = w.charAt(0).toUpperCase() + w.slice(1);
+      sentenceStart = false;
+      if (isNum) {
+        // numbers never carry punctuation (except the final full stop)
+        if (i === count - 1) w += '.';
+      } else {
+        var r = random();
+        if (i === count - 1) w += '.';
+        else if (r < 0.10) w += ',';
+        else if (r < 0.17) { w += (random() < 0.6 ? '.' : (random() < 0.5 ? '!' : '?')); sentenceStart = true; }
+        else if (r < 0.20) w += ';';
+        else if (r < 0.22) w += ':';
+      }
+    }
+    out.push(w);
+  }
+  return out.join(' ');
+}
+
+/* ------------------------------------------------------------------ */
+/* v4.0 — TypingClub-style lesson stars. A lesson is only "passed"    */
+/* at 90%+ accuracy (the pass gate); stars reward accuracy + speed:   */
+/*   1 star  — passed (accuracy >= 90)                                */
+/*   2 stars — accuracy >= 95 and WPM >= 12                           */
+/*   3 stars — accuracy >= 98 and WPM >= 22                           */
+/* ------------------------------------------------------------------ */
+function lessonStars(accuracy, wpm) {
+  var acc = Number(accuracy) || 0, w = Number(wpm) || 0;
+  if (acc < 90) return 0;
+  if (acc >= 98 && w >= 22) return 3;
+  if (acc >= 95 && w >= 12) return 2;
+  return 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* v4.0 — Monkeytype-style profile statistics, computed from the      */
+/* stored session history (all tracks combined). Sessions are the     */
+/* recorded objects: { date, kind, title, wpm, accuracy, seconds }.   */
+/* ------------------------------------------------------------------ */
+function profileStats(list, now) {
+  var ss = (list || []).slice().sort(function (a, b) { return (a.date || 0) - (b.date || 0); });
+  var totalSec = ss.reduce(function (a, s) { return a + (s.seconds || 0); }, 0);
+  var bestWpm = ss.reduce(function (a, s) { return Math.max(a, s.wpm || 0); }, 0);
+  var last10 = ss.slice(-10);
+  var avgWpmLast10 = last10.length ? Math.round(last10.reduce(function (a, s) { return a + (s.wpm || 0); }, 0) / last10.length) : 0;
+  var avgAcc = ss.length ? Math.round(ss.reduce(function (a, s) { return a + (s.accuracy || 0); }, 0) / ss.length * 10) / 10 : 0;
+  var streak = computeStreak(ss.map(function (s) { return s.date; }), now);
+  var byDay = [];
+  for (var d = 13; d >= 0; d--) {
+    var dt = new Date(now - d * 86400000);
+    var key = dt.toDateString();
+    var daySs = ss.filter(function (s) { return new Date(s.date).toDateString() === key; });
+    byDay.push({
+      label: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][dt.getDay()],
+      date: key,
+      tests: daySs.length,
+      wpm: daySs.length ? Math.round(daySs.reduce(function (a, s) { return a + (s.wpm || 0); }, 0) / daySs.length) : 0
+    });
+  }
+  var recent = ss.slice(-10).reverse().map(function (s) {
+    return { date: s.date, kind: s.kind || '', title: s.title || '', wpm: s.wpm || 0, accuracy: s.accuracy || 0 };
+  });
+  return {
+    totalTests: ss.length, totalSec: totalSec, bestWpm: bestWpm,
+    avgWpmLast10: avgWpmLast10, avgAccuracy: avgAcc, streak: streak,
+    byDay: byDay, recent: recent
+  };
+}
+
 var TypingEngine = {
   computeStats: computeStats,
   analyzeSession: analyzeSession,
@@ -330,7 +421,10 @@ var TypingEngine = {
   nextEndlessIndex: nextEndlessIndex,
   endlessAnalytics: endlessAnalytics,
   CLERK_PASS_WPM: CLERK_PASS_WPM,
-  clerkVerdict: clerkVerdict
+  clerkVerdict: clerkVerdict,
+  generateWords: generateWords,
+  lessonStars: lessonStars,
+  profileStats: profileStats
 };
 
 // v2.0 deep analytics. keyLog entries: { t: ms since session start,

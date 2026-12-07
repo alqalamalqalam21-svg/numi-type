@@ -4,8 +4,8 @@
  *   - Sudden Death ends on the first wrong key
  *   - Racing: your car and the AI cars move
  *   - Ghost Race: a recorded best pace becomes a visible ghost marker
- *   - Themes apply, Zen mode fades chrome, Esc restarts instantly
- *   - Roman Urdu track works end to end
+ *   - Themes apply, Zen mode fades chrome, Esc exits full focus (v4.0), Tab+Enter restarts
+ *   - v4.0: Roman Urdu track + Book Mode removed; Monkeytype quick test, lesson path, Profile + Account screens
  * Run: xvfb-run -a npx electron --no-sandbox test/modes-electron.js
  */
 'use strict';
@@ -72,10 +72,15 @@ app.whenReady().then(async () => {
         out.aiCarMoved = parseFloat((document.getElementById('raceAi2').style.left || '0')) > 0;
         out.raceProg = S.race.aiProg.slice();
 
-        // --- Esc restart (inside the race session) ---
+        // --- v4.0: Esc leaves full focus (text NOT reset); Tab+Enter restarts ---
+        const typedBeforeEsc = typedStr().length;
+        out.focusDuringRace = document.body.classList.contains('focus-mode');
         key('Escape');
         await sleep(50);
-        out.escRestarted = typedStr().length === 0;
+        out.escExitsFocus = !document.body.classList.contains('focus-mode') && typedStr().length === typedBeforeEsc;
+        key('Tab'); key('Enter');
+        await sleep(50);
+        out.tabEnterRestarts = typedStr().length === 0;
 
         // --- ghost: record a paced paragraph session, then race it ---
         go('dashboard');
@@ -114,15 +119,33 @@ app.whenReady().then(async () => {
         out.zenOffOnMouse = !document.body.classList.contains('zen');
         key('Escape');
 
-        // --- Roman Urdu track ---
-        setTrack('ru');
-        out.ruLessons = lessonsOf().length;
-        out.ruName = trackName();
-        const rl = lessonsOf()[0];
-        startLesson(rl.id);
+        // --- v4.0: Roman Urdu track + Book Mode are gone ---
+        out.noRuCard = !document.getElementById('pickRu');
+        out.noBooksNav = !document.querySelector('[data-nav="books"]');
+        out.ruDataGone = typeof ContentData.RU_LESSONS === 'undefined' && typeof ContentData.QUOTES_RU === 'undefined';
+        setTrack('ru'); // must be a no-op now
+        out.ruRejected = track === 'en';
+
+        // --- v4.0: Monkeytype quick-settings bar + generated test ---
+        go('speedtest');
+        out.qtBar = !!document.getElementById('qtModeTime') && !!document.getElementById('qtModeWords') && !!document.getElementById('qtPunct');
+        startQuickTest();
         await sleep(60);
-        await typeText(S.target.slice(0, 12), 0);
-        out.ruTyped = typedStr().length === 12;
+        out.qtTarget = S.target.length;
+        out.qtFocus = document.body.classList.contains('focus-mode');
+        key('Escape');
+        await sleep(30);
+        out.qtEscExitsFocus = !document.body.classList.contains('focus-mode');
+
+        // --- v4.0: lesson path with stars, profile + account screens ---
+        go('lessons');
+        out.lessonPath = !!document.querySelector('.lesson-node') && !!document.querySelector('.level-badge');
+        out.starsShown = !!document.querySelector('.stars');
+        go('profile');
+        out.profileOk = document.getElementById('view').innerHTML.includes('Total Tests');
+        go('account');
+        const gb = document.getElementById('btnGoogleLogin');
+        out.accountOk = !!gb && gb.disabled === true;
         return out;
       })()
     `);
@@ -133,11 +156,13 @@ app.whenReady().then(async () => {
       ['result modal shown', out.modalShown], ['Deep Analytics in result', out.analyticsShown], ['Raw WPM in result', out.rawWpmShown],
       ['sudden death ends run', out.suddenDied], ['race lanes rendered', out.raceLanes],
       ['your car moves', out.yourCarMoved], ['AI cars move', out.aiCarMoved],
-      ['Esc restarts instantly', out.escRestarted], ['paragraph pace recorded', out.paraRecorded],
+      ['focus mode during race', out.focusDuringRace], ['Esc exits full focus, keeps text', out.escExitsFocus], ['Tab+Enter restarts', out.tabEnterRestarts], ['paragraph pace recorded', out.paraRecorded],
       ['ghost listed in modes', out.ghostListed], ['ghost session started', out.ghostSession], ['ghost marker visible', out.ghostVisible],
       ['dracula theme applies', out.draculaOn], ['glide caret exists', out.caretExists],
       ['zen fades on typing', out.zenOn], ['zen returns on mouse move', out.zenOffOnMouse],
-      ['RU lessons present', out.ruLessons >= 8], ['RU track name', out.ruName === 'Roman Urdu Typing'], ['RU typing works', out.ruTyped]
+      ['RU card gone', out.noRuCard], ['books nav gone', out.noBooksNav], ['RU data gone', out.ruDataGone], ['setTrack(ru) rejected', out.ruRejected],
+      ['quick-settings bar renders', out.qtBar], ['quick test target generated', out.qtTarget > 200], ['quick test enters focus', out.qtFocus], ['Esc exits focus on test', out.qtEscExitsFocus],
+      ['lesson path nodes render', out.lessonPath], ['stars render', out.starsShown], ['profile screen renders', out.profileOk], ['account screen: Google sign-in disabled', out.accountOk]
     ];
     const bad = checks.filter(c => !c[1]);
     if (bad.length) return fail('failed checks: ' + bad.map(c => c[0]).join(' | '));

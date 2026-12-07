@@ -50,7 +50,7 @@
       "displayName": "NUMI TYPE"
     }
   },
-  "description": "NUMI TYPE \u2014 Windows typing app: English + Phonetic Urdu lessons, stories, huge books and a grammar coach.",
+  "description": "NUMI TYPE \u2014 a friendly typing tutor for Windows: TypingClub-style level lessons with stars, Monkeytype-style speed tests (time/words, punctuation, numbers, custom text), TypeRush-style racing, Endless Mode, a Junior Clerk exam pack, a grammar coach, and full phonetic Urdu typing. Works 100% offline; cloud sync is prepared but not yet configured.",
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8"
@@ -62,12 +62,10 @@
     "dist": "electron-builder --win nsis",
     "pack": "electron-builder --dir",
     "start": "electron .",
-    "test": "node test/run-tests.js && node test/run-tests-v11.js && node test/run-tests-v12.js && node test/run-tests-v20.js && node test/run-tests-v21.js && node test/run-tests-v30.js && node test/run-tests-v31.js"
+    "test": "node test/run-tests.js && node test/run-tests-v11.js && node test/run-tests-v12.js && node test/run-tests-v20.js && node test/run-tests-v21.js && node test/run-tests-v30.js && node test/run-tests-v31.js && node test/run-tests-v40.js"
   },
-  "version": "3.1.0",
+  "version": "4.0.0",
   "dependencies": {
-    "electron-updater": "^6.8.11",
-    "mammoth": "^1.13.0",
-    "pdf-parse": "^1.1.1"
+    "electron-updater": "^6.8.11"
   }
 }

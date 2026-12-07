@@ -6,7 +6,6 @@
 //                       a "recovered" flag (true when the data file was
 //                       corrupt and the .bak backup was used), per-key
 //                       saves, full saves, and Export/Import progress.
-//   window.numiFiles  — book file picker with .txt/.pdf/.docx extraction
 //   window.numiUpdate — auto-update prompt bridge (packaged app only)
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -22,7 +21,7 @@ try {
 
 contextBridge.exposeInMainWorld('numiApp', {
   platform: process.platform,
-  version: '3.1.0',
+  version: '4.0.0',
   mica: process.argv.indexOf('--numi-mica=1') >= 0
 });
 
@@ -42,13 +41,6 @@ contextBridge.exposeInMainWorld('numiData', {
   },
   exportData: function () { return ipcRenderer.invoke('numi:export-data'); },
   importData: function () { return ipcRenderer.invoke('numi:import-data'); }
-});
-
-contextBridge.exposeInMainWorld('numiFiles', {
-  // Opens the OS file dialog (filtered to .txt/.pdf/.docx), extracts the
-  // text in the main process and returns { name, text } — or null when the
-  // user cancels, or { name, text: '', error } when extraction fails.
-  pickAndExtract: function () { return ipcRenderer.invoke('numi:pick-and-extract'); }
 });
 
 contextBridge.exposeInMainWorld('numiUpdate', {

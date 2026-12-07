@@ -40,10 +40,6 @@
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 4.8 7.3 4.2 4 4.2v14c3.3 0 6 .6 8 2.3 2-1.7 4.7-2.3 8-2.3v-14c-3.3 0-6 .6-8 2.3z"/><path d="M12 6.5v14"/></svg></span>
         <span class="nav-label">Stories</span>
       </button>
-      <button class="nav-btn" data-nav="books" title="Book Library">
-        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h12.5v17H8z"/><path d="M8 16.5H5.5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H8"/></svg></span>
-        <span class="nav-label">Book Library</span>
-      </button>
       <button class="nav-btn" data-nav="speedtest" id="navSpeedTest" title="Speed Test">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h5"/><path d="M12 8v4.5l3 2"/><circle cx="12" cy="13.5" r="7.5"/></svg></span>
         <span class="nav-label">Speed Test</span>
@@ -74,6 +70,14 @@
         <span class="nav-label">Statistics</span>
       </button>
       <div class="nav-group">App</div>
+      <button class="nav-btn" data-nav="profile" title="Profile">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></span>
+        <span class="nav-label">Profile</span>
+      </button>
+      <button class="nav-btn" data-nav="account" title="Account">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="9.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></span>
+        <span class="nav-label">Account</span>
+      </button>
       <button class="nav-btn" data-nav="help" title="Help">
         <span class="nav-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.2A2.7 2.7 0 1 1 12 12.6V14"/><path d="M12 17.4h.01"/></svg></span>
         <span class="nav-label">Help</span>
@@ -83,7 +87,7 @@
         <span class="nav-label">Settings</span>
       </button>
     </nav>
-    <div class="sidebar-foot">NUMI TYPE v3.1.0<br>Works 100% offline</div>
+    <div class="sidebar-foot">NUMI TYPE v4.0.0<br>Works 100% offline</div>
   </aside>
   <div id="contentCol">
     <header id="topbar">
@@ -96,7 +100,7 @@
       <div id="view"></div>
     </main>
     <footer id="statusbar">
-      <span class="status-left">NUMI TYPE v3.1.0</span>
+      <span class="status-left">NUMI TYPE v4.0.0</span>
       <span class="status-right">
         <span id="statusTrack">No track selected</span>
         <span class="status-sep"></span>
@@ -136,6 +140,8 @@
 <!-- Hidden real input that captures keystrokes on the typing screen -->
 <input id="capture" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Typing capture">
 
+<script src="cloud-config.js"></script>
+<script src="sync.js"></script>
 <script src="storage.js"></script>
 <script src="sounds.js"></script>
 <script src="phonetic.js"></script>

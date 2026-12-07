@@ -28,12 +28,8 @@ t('English bank: every paragraph is plain-ASCII and typing-normalised already', 
     assert.ok(x.title && x.title.length >= 8, x.id + ' headline');
   });
 });
-t('Roman Urdu bank: 10+ paragraphs, Latin-only and normalised', () => {
-  assert.ok(D.RU_NEWS.length >= 10, 'count ' + D.RU_NEWS.length);
-  D.RU_NEWS.forEach(x => {
-    assert.ok(!/[^\x00-\x7F]/.test(x.text), x.id + ' non-ascii');
-    assert.strictEqual(E.normalizeForTyping(x.text, 'en'), x.text, x.id + ' changes under normalisation');
-  });
+t('Roman Urdu bank is GONE (removed in v4.0)', () => {
+  assert.strictEqual(D.RU_NEWS, undefined);
 });
 t('Urdu bank: every character is producible on the phonetic keyboard', () => {
   assert.ok(D.UR_NEWS.length >= 6, 'count ' + D.UR_NEWS.length);
@@ -47,7 +43,7 @@ t('Urdu bank: every character is producible on the phonetic keyboard', () => {
 });
 t('all bank ids are unique across tracks', () => {
   const seen = new Set();
-  D.EN_NEWS.concat(D.RU_NEWS, D.UR_NEWS).forEach(x => {
+  D.EN_NEWS.concat(D.UR_NEWS).forEach(x => {
     assert.ok(!seen.has(x.id), 'dup ' + x.id);
     seen.add(x.id);
   });

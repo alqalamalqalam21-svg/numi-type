@@ -1,13 +1,12 @@
 // NUMI TYPE — Electron main process.
 // Owns the window, the on-disk data store (userData/numitype-data.json,
 // via lib/datastore.js — atomic writes, .bak backup + recovery, per-key
-// saves), book-file extraction (.txt/.pdf/.docx) and auto-update checks.
+// saves) and auto-update checks. (v4.0: Book Mode and its file-import IPC were removed.)
 // All other app logic lives in src/.
 const { app, BrowserWindow, Menu, ipcMain, dialog, Tray, globalShortcut } = require('electron');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
-const extract = require('./lib/extract');
 const { createDataStore } = require('./lib/datastore');
 
 /* ---------------- file-backed data store ---------------- */
@@ -71,35 +70,6 @@ ipcMain.handle('numi:import-data', async (event) => {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
-  }
-});
-
-/* ---------------- book file picker + extraction ---------------- */
-const MAX_BOOK_FILE_BYTES = 20 * 1024 * 1024; // 20 MB (AUDIT P2-14)
-ipcMain.handle('numi:pick-and-extract', async (event) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
-  const result = await dialog.showOpenDialog(win, {
-    title: 'Choose a book file',
-    properties: ['openFile'],
-    filters: [
-      { name: 'Book files', extensions: ['txt', 'pdf', 'docx'] },
-      { name: 'All files', extensions: ['*'] }
-    ]
-  });
-  if (result.canceled || !result.filePaths.length) return null;
-  const filePath = result.filePaths[0];
-  const name = path.basename(filePath);
-  try {
-    const size = fs.statSync(filePath).size;
-    if (size > MAX_BOOK_FILE_BYTES) {
-      return { name: name, text: '', error: 'That file is too large (' +
-        Math.round(size / (1024 * 1024)) + ' MB). The limit for one book file is 20 MB — please split the book into smaller parts.' };
-    }
-    const buffer = fs.readFileSync(filePath);
-    const text = await extract.extractText(extract.extOf(filePath), buffer);
-    return { name: name, text: text };
-  } catch (err) {
-    return { name: name, text: '', error: String((err && err.message) || err) };
   }
 });
 

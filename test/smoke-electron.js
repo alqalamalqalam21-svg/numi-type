@@ -2,8 +2,8 @@
  * Boots the REAL main.js + preload.js + src/index.html with a throwaway
  * userData folder and verifies the v1.1 wiring end to end:
  *   - the file-backed store is live (window.NumiStore.isFileBacked)
- *   - the preload bridge reports version 2.0.0
- *   - window.numiFiles.pickAndExtract exists
+ *   - the preload bridge reports version 4.0.0
+ *   - window.numiFiles is GONE (Book Mode removed in v4.0)
  *   - a store write + flush lands in <userData>/numitype-data.json
  *   - the embedded Noto Nastaliq Urdu @font-face loads
  * Run: xvfb-run -a npx electron --no-sandbox test/smoke-electron.js
@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
       hasStore: !!window.NumiStore,
       fileBacked: !!(window.NumiStore && window.NumiStore.isFileBacked),
       version: window.numiApp && window.numiApp.version,
-      hasPick: !!(window.numiFiles && typeof window.numiFiles.pickAndExtract === 'function'),
+      hasPick: !!(window.numiFiles && typeof window.numiFiles.pickAndExtract === 'function'), // must be false in v4.0
       hasUpdate: !!(window.numiUpdate && typeof window.numiUpdate.check === 'function'),
       hasSounds: !!(window.NumiSounds && typeof window.NumiSounds.click === 'function'),
       hasSaveKeys: !!(window.numiData && typeof window.numiData.saveKeys === 'function'),
@@ -40,12 +40,12 @@ app.whenReady().then(async () => {
     console.log('probe:', JSON.stringify(probe));
     if (!probe.hasStore) return fail('window.NumiStore missing');
     if (!probe.fileBacked) return fail('store is not file-backed in Electron');
-    if (probe.version !== '3.1.0') return fail('bridge version is ' + probe.version);
-    if (!probe.hasPick) return fail('numiFiles.pickAndExtract missing');
+    if (probe.version !== '4.0.0') return fail('bridge version is ' + probe.version);
+    if (probe.hasPick) return fail('numiFiles.pickAndExtract still exists — Book Mode should be gone');
     if (!probe.hasUpdate) return fail('numiUpdate bridge missing');
     if (!probe.hasSounds) return fail('NumiSounds missing');
     if (!probe.hasSaveKeys) return fail('numiData.saveKeys missing');
-    if (!/v3\.1\.0/.test(probe.sidebar)) return fail('sidebar does not show v3.1.0');
+    if (!/v4\.0\.0/.test(probe.sidebar)) return fail('sidebar does not show v4.0.0');
 
     await win.webContents.executeJavaScript(`NumiStore.setItem('numitype_smoke', '"ok"'); NumiStore.flush();`);
     const dataFile = path.join(userData, 'numitype-data.json');

@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
       await js(`setTrack('en')`); await shot(win, dir, '02-dashboard-en');
       await js(`go('lessons')`); await shot(win, dir, '03-lessons-en');
       await js(`go('stories')`); await shot(win, dir, '04-stories-en');
-      await js(`go('books')`); await shot(win, dir, '05-books-empty-en');
+      await js(`go('profile')`); await shot(win, dir, '05-profile-en');
       await js(`startLesson('en-l1')`); await shot(win, dir, '06-typing-en');
       // type a few correct + wrong chars so states are visible
       await js(`(function(){ var t = S.target; for (var i=0;i<14;i++){ document.dispatchEvent(new KeyboardEvent('keydown',{key:t[i]})); } document.dispatchEvent(new KeyboardEvent('keydown',{key:'x'})); })()`);
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
       await js(`go('stats')`); await shot(win, dir, '12-stats-en');
       await js(`go('help')`); await shot(win, dir, '13-help');
       await js(`go('settings')`); await shot(win, dir, '14-settings');
-      await js(`showConfirm('Reset everything?', 'ALL progress, books and history for both tracks on this PC will be permanently deleted. This cannot be undone.', 'Reset Everything', function(){})`);
+      await js(`showConfirm('Reset everything?', 'ALL progress and history for both tracks on this PC will be permanently deleted. This cannot be undone.', 'Reset Everything', function(){})`);
       await shot(win, dir, '22-confirm-modal');
       await js(`document.getElementById('confirmModal').classList.add('hidden')`);
       // Urdu track
@@ -68,7 +68,7 @@ app.whenReady().then(async () => {
       await js(`go('lessons')`); await shot(win, dir, '16-lessons-ur');
       await js(`startLesson('ur-l1')`); await shot(win, dir, '17-typing-ur');
       await js(`go('chart')`); await shot(win, dir, '18-chart-ur');
-      await js(`go('books')`); await shot(win, dir, '19-books-ur');
+      await js(`go('account')`); await shot(win, dir, '19-account');
       // light theme dashboard + collapsed sidebar, one shot each
       await js(`settings.theme='light'; applySettings(); go('dashboard')`); await shot(win, dir, '20-dashboard-light');
       await js(`settings.theme='dark'; applySettings(); document.getElementById('app').classList.add('sb-collapsed'); go('lessons')`);

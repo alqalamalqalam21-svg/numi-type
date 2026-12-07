@@ -7,7 +7,9 @@
  *  (e) Urdu lessons practise ، ؟ and teach the real Urdu digits
  *  (f) data store: .bak rotation, corruption recovery, per-key saves,
  *      export/import validation (lib/datastore.js)
- *  (g) import size guard (lib/extract.js) + missing-punctuation grammar rule
+ *  (g) missing-punctuation grammar rule + copy-mode notes
+ *      (the lib/extract.js import guard test was removed in v4.0 with
+ *      Book Mode)
  */
 'use strict';
 const assert = require('assert');
@@ -19,7 +21,6 @@ const Phonetic = require('../src/phonetic.js');
 const Engine = require('../src/engine.js');
 const Grammar = require('../src/grammar.js');
 const Data = require('../src/data.js');
-const Extract = require('../lib/extract.js');
 const { createDataStore } = require('../lib/datastore.js');
 const { createNumiStore } = require('../src/storage.js');
 
@@ -233,11 +234,7 @@ function assertUrduTypable(t, label) {
     store.flush();
   });
 
-  console.log('v1.2 — (g) Import guard + grammar rule + copy-mode notes:');
-  await ok('extract: text over 5M chars is rejected with a clear message', async () => {
-    const big = Buffer.from('word '.repeat(1100000)); // 5.5M chars of .txt
-    await assert.rejects(() => Extract.extractText('txt', big), /too much text/);
-  });
+  console.log('v1.2 — (g) Grammar rule + copy-mode notes:');
   await ok('grammar: missing end punctuation detected, fixed, and named', () => {
     const text = 'I went to school and played with my friends';
     const issue = Grammar.check(text).find(i => i.rule === 'Missing end punctuation');

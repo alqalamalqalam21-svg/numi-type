@@ -104,7 +104,7 @@ var UR_STORIES = [
 ];
 
 
-/* ---------------- v2.0 content: modes + Roman Urdu track ---------------- */
+/* ---------------- v2.0 content: modes ---------------- */
 var COMMON_WORDS = ('the of and a to in is you that it he was for on are as with his they I at be this have from or one had by word but not what all were we when your can said there use an each which she do how their if will up other about out many then them these so some her would make like him into time has look two more write go see number no way could people my than first water been call who oil its now find long down day did get come made may part over new sound take only little work know place year live me back give most very after thing our just name good sentence man think say great where help through much before line right too mean old any same tell boy follow came want show also around form three small set put end does another well large must big even such because turn here why ask went men read need land different home us move try kind hand picture again change off play spell air away animal house point page letter mother answer found study still learn should world high every near add food between own below country plant last school father keep tree never start city earth eye light thought head under story saw left few while along might close something seem next hard open example begin life always those both paper together got group often run').split(' ');
 
 var QUOTES = [
@@ -122,14 +122,6 @@ var QUOTES = [
   { text: 'The pen is the sword of the mind.', by: 'Edward Bulwer-Lytton' }
 ];
 
-var QUOTES_RU = [
-  { text: 'mehnat karne walo ki kabhi haar nahi hoti.', by: ' mashhoor kahawat' },
-  { text: 'waqt sab se bara ustad hai, jo sikha jata hai wo koi kitab nahi sikhati.', by: 'kahawat' },
-  { text: 'chhoti chhoti koshishain mil kar bari kamyabi banti hain.', by: 'kahawat' },
-  { text: 'jo aaj ka kaam kal par chorta hai, wo kabhi agay nahi barhta.', by: 'kahawat' },
-  { text: 'sabar ka phal hamesha meetha hota hai.', by: 'kahawat' },
-  { text: 'ilm wo daulat hai jo bantne se barhti hai.', by: 'kahawat' }
-];
 
 var CODE_SNIPPETS = {
   python: [
@@ -156,36 +148,9 @@ var CODE_SNIPPETS = {
   ]
 };
 
-var RU_LESSONS = [
-  { id: 'ru-l1', title: 'Lesson 1 — Home Row Words', text: 'asal asal sadaf sadaf asad asad fasal fasal saf saf das das aas aas kal kal fal fal' },
-  { id: 'ru-l2', title: 'Lesson 2 — Roz Mara Alfaaz', text: 'aaj kal kal aaj acha acha theek theek bohat bohat shukriya shukriya khuda hafiz khuda hafiz' },
-  { id: 'ru-l3', title: 'Lesson 3 — Chhote Jumle', text: 'ye mera ghar hai. wo tumhari kitab hai. aaj mosam acha hai. mujhe pani chahiye.' },
-  { id: 'ru-l4', title: 'Lesson 4 — Top Row', text: 'qalam qalam waqt waqt roti roti paani paani tum tum wo wo ye ye tera mera tera mera' },
-  { id: 'ru-l5', title: 'Lesson 5 — Bottom Row', text: 'zindagi zindagi bandagi bandagi naya naya saal saal bazaar bazaar kharid kharid wapas wapas' },
-  { id: 'ru-l6', title: 'Lesson 6 — Sawal Jawab', text: 'tumhara naam kya hai? mera naam ali hai. tum kahan rehte ho? main lahore mein rehta hun.' },
-  { id: 'ru-l7', title: 'Lesson 7 — Numbers Ke Saath', text: 'mere paas 500 rupay hain. train subah 9 baje aati hai. us ne 100 mein se 95 number liye.' },
-  { id: 'ru-l8', title: 'Lesson 8 — Daftar Ke Jumle', text: 'kal meeting das baje hai. file tayyar kar ke bhej dein. main aap ko email kar dun ga.' },
-  { id: 'ru-l9', title: 'Lesson 9 — WhatsApp Style', text: 'kya hal hai? main theek hun. kal milte hain insha Allah. apna khayal rakhna. shukriya bhai.' },
-  { id: 'ru-l10', title: 'Lesson 10 — Mukammal Paragraph', text: 'subah jaldi uthna sehat ke liye acha hota hai. rozana sair karne se badan taza rehta hai aur zehen bhi saaf hota hai.' }
-];
-
-var RU_PARAGRAPHS = [
-  { id: 'ru-p1', title: 'Mera Sheher', text: 'mera sheher bohat purana aur mashhoor hai. yahan ke log mehmaan nawaz hain. bazaar mein har waqt roonaq rehti hai. mujhe apna sheher bohat pasand hai.' },
-  { id: 'ru-p2', title: 'Kitabon Ki Dunya', text: 'kitabein insan ki behtareen dost hoti hain. jo shakhs kitabein parhta hai wo kabhi tanha nahi hota. har kitab aik nayi dunya ka darwaza kholti hai.' },
-  { id: 'ru-p3', title: 'Mehnat Ka Phal', text: 'jo log mehnat karte hain wo zindagi mein zaroor kamyab hote hain. mehnat ka koi badal nahi hota. aaj ki mehnat kal ki kamyabi ki bunyad hai.' },
-  { id: 'ru-p4', title: 'Technology Aur Hum', text: 'aaj kal har kaam mobile aur computer se hota hai. typing ki raftar achi ho to daftar ka kaam jaldi mukammal hota hai. is liye typing seekhna har kisi ke liye zaroori hai.' },
-  { id: 'ru-p5', title: 'Dosti', text: 'sacha dost wo hai jo mushkil waqt mein saath de. dosti mein sachai aur bharosa sab se ahem hai. ache dost zindagi ki sab se bari daulat hain.' },
-  { id: 'ru-p6', title: 'Subah Ki Sair', text: 'subah ki sair sehat ke liye bohat mufeed hai. taza hawa mein saans lene se dil khush hota hai. sair ke baad banda poora din taza dam rehta hai.' }
-];
 
 
-var RU_STORIES = [
-  { id: 'ru-s1', title: 'Do Dost Aur Bhalu (Roman Urdu)', chapters: [
-    { title: 'Part 1', text: 'do dost aik jungle se guzar rahe thay. raste mein aik bara darakht tha. dono ne wada kiya ke museebat mein aik doosre ka saath dein ge.' },
-    { title: 'Part 2', text: 'achanak aik bhalu nazar aaya. aik dost darakht par charh gaya. doosra dost zameen par let gaya aur saans rok li. bhalu us ke qareeb aaya aur wapas chala gaya.' },
-    { title: 'Part 3', text: 'darakht wale dost ne poochha ke bhalu ne kaan mein kya kaha. dost ne jawab diya ke museebat mein saath chorne wale par bharosa na karo. sacha dost wahi hai jo mushkil waqt mein kaam aaye.' }
-  ]}
-];
+
 
 /* ---------------- v3.0 content: the Endless newspaper bank ----------------
  * Original newspaper-style paragraphs written for NUMI TYPE. Plain ASCII
@@ -236,20 +201,6 @@ var EN_NEWS = [
   { id: 'en-b7', cat: 'Business', title: 'Tourism Season Breaks Records', text: 'Hotels in the northern valleys report a record season, with rooms fully booked six weeks in advance. Most visitors came from within the country, travelling by road with their families. Local guides and drivers say earnings doubled, and the tourism office plans better roads and rest houses before next summer.' }
 ];
 
-var RU_NEWS = [
-  { id: 'ru-n1', cat: 'News', title: 'Sheher Mein Nayi Library Khul Gayi', text: 'sheher ki bari library chhe maah ki marammat ke baad dobara khul gayi hai. pehle din hi talib ilmon ki lambi qatar lag gayi. nayi library mein bachon ke liye alag hall aur parhne ke liye zyada jagah hai. agle maah wahan muft kitab haftah bhi manaya jayega.' },
-  { id: 'ru-n2', cat: 'News', title: 'Tez Train Ne Safar Aasan Kar Diya', text: 'do baray shehron ke darmiyan nayi tez train shuru ho gayi hai. jo safar pehle nau ghante mein hota tha ab paanch ghante mein tay hota hai. pehle din saari ticket bik gayin. musafiron ne saaf suthri bogiyon aur pur sukoon safar ki bohat tareef ki.' },
-  { id: 'ru-n3', cat: 'Sports', title: 'Aakhri Over Mein Jeet', text: 'ghar ki team ne itwar ko sansani khez match jeet liya. jeet ke liye darkaar runs aakhri over mein bane aur tamam shaiqeen khushi se jhoom uthe. naujawan kaptaan ne dabao mein pur sukoon reh kar na qabil e shikast chausath runs banaye.' },
-  { id: 'ru-n4', cat: 'Sports', title: 'Marathon Ka Naya Record', text: 'ik naujawan khiladi ne sheher ki marathon ka purana record tor diya. us ne do ghante unnees minute mein race mukammal ki. hazaron log sarkon par khade ho kar daad dete rahe aur har mor par local band baje bajte rahe.' },
-  { id: 'ru-n5', cat: 'Weather', title: 'Weekend Par Shadeed Barish Ka Imkaan', text: 'mehkma mosmiyat ne shamali ilaqon mein shadeed barish ki pesh goi ki hai. aik haftay ki barish se daryaon mein pani pehle hi zyada hai. kisaanon ko hidayat ki gayi hai ke wo apna anaaj mehfooz jagah par rakhein. peer tak mosam behtar hone ki umeed hai.' },
-  { id: 'ru-n6', cat: 'Weather', title: 'Janoobi Ilaqon Mein Garmi Ki Lehar', text: 'janoobi medani ilaqon mein garmi ki shadeed lehar jaari hai. kuch shehron mein darja hararat chhiyalis degree tak pohanch gaya. hospitalon mein garmi ke mareezon ke liye khaas ward bana diye gaye hain. doctoron ka kehna hai ke zyada pani piyein aur dopahar ko dhoop mein na niklein.' },
-  { id: 'ru-n7', cat: 'City Life', title: 'Purana Bazaar Raat Ko Jagmagata Hai', text: 'sooraj doobte hi sheher ka purana bazaar zinda ho jata hai. tang galiyon mein roshniyan jagmagati hain aur taza rooti aur masalon ki khushboo har taraf phail jati hai. dukaan dar apni qeematon ki sada lagate hain aur purane dost kone wali dukaan par chai peete hain.' },
-  { id: 'ru-n8', cat: 'City Life', title: 'Kachray Wali Zameen Park Ban Gayi', text: 'paanch saal pehle sheher ke kinare wali zameen kachray ka dher thi. aaj wahan aik hara bhara park hai jismein jheel, dorne ka track aur teen so darakht hain. razakaron ne har darakht apne haathon se lagaya. ab ye park sheher ki sab se pasandeeda jagah ban gaya hai.' },
-  { id: 'ru-n9', cat: 'Science', title: 'Shehad Ki Makhiyan Yaad Rakhti Hain', text: 'aik nayi tehqeeq se pata chala hai ke shehad ki makhiyan un phoolon ko dinon tak yaad rakh sakti hain jahan wo gayi theen. wo doosri makhiyon ko dekh kar bhi seekh sakti hain. sciencedanon ka kehna hai ke chhota sa dimagh bhi baray masail hal kar sakta hai.' },
-  { id: 'ru-n10', cat: 'Science', title: 'Darya Ka Pani Pehle Se Saaf', text: 'teen saal ki tehqeeq ke baad maloom hua ke baray darya ka pani ab pehle se zyada tez saaf hota hai. ye tabdeeli us waqt aayi jab factory malikan ko apna ganda pani saaf kar ke chorne par majboor kiya gaya. saaf hisse mein machliyon ki tadaad dugni ho gayi hai.' },
-  { id: 'ru-n11', cat: 'Business', title: 'Chhoti Dukaanein Online Mil Gayin', text: 'is saal sheher ki teen so se zyada chhoti dukaanein aik mushtarika online bazaar se jur gayi hain. har dukaan ka apna naam aur apne gahak hain, lekin delivery aur adayegi ka kaam mil kar hota hai. dukaan daron ka kehna hai ke ab chhoti dukaan bhi baray store se muqabla kar sakti hai.' },
-  { id: 'ru-n12', cat: 'Business', title: 'Kisaan Seedha Sheher Ko Farokht', text: 'aik nayi scheme ke tehet kisaan phone app ke zariye apni sabziyan seedha sheher ke kharidaron ko bech sakte hain. darmiyani log khatam hone se kisaanon ko pichle season mein tees feesad zyada munafa mila. sheher ke khandanon ka kehna hai ke sabziyan zyada taza milti hain.' }
-];
 
 var UR_NEWS = [
   { id: 'ur-n1', cat: 'News', title: 'News — New Library', text: 'شہر کی بڑی لائبریری چھ ماہ کی مرمت کے بعد دوبارہ کھل گئی ہے۔ پہلے دن ہی طلبہ کی لمبی قطار لگ گئی۔ نئی عمارت میں بچوں کے لیے الگ ہال اور پڑھنے کی زیادہ جگہ ہے۔' },
@@ -290,9 +241,8 @@ var EN_CLERK = [
 var ContentData = {
   EN_LESSONS: EN_LESSONS, EN_PARAGRAPHS: EN_PARAGRAPHS, EN_STORIES: EN_STORIES,
   UR_LESSONS: UR_LESSONS, UR_PARAGRAPHS: UR_PARAGRAPHS, UR_STORIES: UR_STORIES,
-  RU_LESSONS: RU_LESSONS, RU_PARAGRAPHS: RU_PARAGRAPHS, RU_STORIES: RU_STORIES,
-  COMMON_WORDS: COMMON_WORDS, QUOTES: QUOTES, QUOTES_RU: QUOTES_RU, CODE_SNIPPETS: CODE_SNIPPETS,
-  EN_NEWS: EN_NEWS, RU_NEWS: RU_NEWS, UR_NEWS: UR_NEWS,
+  COMMON_WORDS: COMMON_WORDS, QUOTES: QUOTES, CODE_SNIPPETS: CODE_SNIPPETS,
+  EN_NEWS: EN_NEWS, UR_NEWS: UR_NEWS,
   EN_CLERK: EN_CLERK
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = ContentData;
