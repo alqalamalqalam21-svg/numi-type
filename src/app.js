@@ -16,7 +16,7 @@ var Store = {
 };
 
 /* ---- v1.3 redesign: presentational shell helpers (no logic changes) ---- */
-var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', modes: 'Game Modes', endless: 'Endless Mode', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
+var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', modes: 'Game Modes', endless: 'Endless Mode', clerk: 'Junior Clerk', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
 function setPageTitle(t) { var el = document.getElementById('pageTitle'); if (el) el.textContent = t; }
 var _saveStatusTimer = null;
 function updateSaveStatus() {
@@ -141,6 +141,7 @@ function refreshNav() {
   $('navFreeWrite').classList.toggle('disabled', track !== 'en');
   var nm = $('navModes'); if (nm) nm.classList.toggle('disabled', !track);
   var ne = $('navEndless'); if (ne) ne.classList.toggle('disabled', !track);
+  var ncl = $('navClerk'); if (ncl) ncl.classList.toggle('disabled', track !== 'en');
   document.querySelectorAll('.nav-btn').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-nav') === currentScreen);
   });
@@ -162,6 +163,7 @@ function go(screen) {
   else if (screen === 'speedtest') renderSpeedTest();
   else if (screen === 'modes') renderModes();
   else if (screen === 'endless') renderEndless();
+  else if (screen === 'clerk') renderClerk();
   else if (screen === 'chart') renderChart();
   else if (screen === 'stats') renderStats();
 }
@@ -302,6 +304,9 @@ function renderDashboard() {
         : '') +
       '<div class="card clickable" id="contTest"><h2 style="margin-top:0">Speed Test</h2><p class="sub">1 / 2 / 5 minute timed typing tests.</p><button class="btn">Start Test</button></div>' +
       '<div class="card clickable" id="contEndless"><h2 style="margin-top:0">Endless Mode</h2><p class="sub">Newspaper paragraphs in an endless loop — live WPM always on screen.</p><button class="btn">Start the Loop</button></div>' +
+      (track === 'en'
+        ? '<div class="card clickable" id="contClerk"><h2 style="margin-top:0">Junior Clerk</h2><p class="sub">Professional letters, office documents and a real exam test — pass at 30 WPM net.</p><button class="btn">Open Junior Clerk</button></div>'
+        : '') +
     '</div>'
   );
   $('contLesson').addEventListener('click', function () { startLesson(nextLesson.id); });
@@ -310,6 +315,7 @@ function renderDashboard() {
   var fw = $('contFw'); if (fw) fw.addEventListener('click', function () { go('freewrite'); });
   var tst = $('contTest'); if (tst) tst.addEventListener('click', function () { go('speedtest'); });
   var enl = $('contEndless'); if (enl) enl.addEventListener('click', function () { go('endless'); });
+  var clk = $('contClerk'); if (clk) clk.addEventListener('click', function () { go('clerk'); });
 }
 
 /* ---------------- lessons ---------------- */
@@ -552,6 +558,7 @@ function startTyping(opts) {
   S.ghost = opts.ghost || null;         // { pace: [cumCorrect per second], label }
   S.onTick = opts.onTick || null;
   S.race = opts.race || null;
+  S.clerkExam = opts.clerkExam || null; // v3.1: { docId, docTitle, minutes } on exam sessions
   S.bannerHtml = opts.bannerHtml || '';
   currentScreen = 'typing'; refreshNav();
   setPageTitle(opts.title);
@@ -1081,7 +1088,7 @@ function finishTyping() {
     S.race.aiProg.forEach(function (p) { if (p > myProg) ahead++; });
     S.race.place = ahead + 1;
   }
-  var gate = S.kind === 'speedtest'
+  var gate = (S.kind === 'speedtest' || S.kind === 'clerk-exam')
     ? { counted: true, passed: true }
     : TypingEngine.passGate(stats.typedChars, S.target.length, stats.accuracy);
   lastResult = { session: S, stats: stats, gate: gate, analytics: analytics };
@@ -1090,6 +1097,10 @@ function finishTyping() {
     if (analytics) { rec.rawWpm = analytics.rawWpm; rec.consistency = analytics.consistency; rec.pace = analytics.pace; rec.bigrams = analytics.wrongBigrams; }
     rec.ref = { kind: S.kind, id: S.id, storyId: S.storyId, chapter: S.chapter, bookId: S.bookId, page: S.page, targetLen: S.target.length };
     if (S.race && S.race.place) rec.place = S.race.place;
+    if (S.clerkExam) { // v3.1: tag exam runs so Statistics can identify them
+      var cv = TypingEngine.clerkVerdict(stats.wpm, stats.accuracy);
+      rec.examPass = cv.passed; rec.examMinutes = S.clerkExam.minutes; rec.examDoc = S.clerkExam.docTitle;
+    }
     if (S.ghost && analytics) rec.ghostDiff = stats.correctChars - (S.ghost.pace.length ? S.ghost.pace[S.ghost.pace.length - 1] : 0);
     sessions[S.track].push(rec);
     saveSessions();
@@ -1163,6 +1174,13 @@ function nextItemFor(s) {
       var np = paras[pi + 1];
       return { label: 'Next Paragraph →', start: function () { startParagraph(np.id); } };
     }
+  } else if (s.kind === 'clerk') {
+    var docs = clerkDocs();
+    var ci = docs.findIndex(function (d) { return d.id === s.id; });
+    if (ci >= 0 && ci + 1 < docs.length) {
+      var nd = docs[ci + 1];
+      return { label: 'Next Document →', start: function () { startClerkDoc(nd.id); } };
+    }
   }
   return null;
 }
@@ -1174,7 +1192,15 @@ function showResult(stats, gate) {
     ? stats.topWrongWords.map(function (w) { return '<span class="pill">' + esc(w.key) + ' × ' + w.count + '</span>'; }).join(' ')
     : 'None!';
   var statusHtml;
-  if (S.died) {
+  if (S.clerkExam) {
+    // v3.1 Junior Clerk exam verdict: net WPM (stats.wpm counts correct
+    // characters only) against the 30 WPM Junior Clerk requirement.
+    var grossWpm = stats.seconds > 0 ? Math.round((stats.typedChars / 5) / (stats.seconds / 60)) : 0;
+    var verdict = TypingEngine.clerkVerdict(stats.wpm, stats.accuracy);
+    statusHtml = '<div class="notice ' + (verdict.passed ? 'notice-success' : 'notice-warn') + '"><strong>Junior Clerk Exam: ' + (verdict.passed ? 'PASS' : 'TRY AGAIN') + '</strong>' +
+      '<p class="small-note">Junior Clerk requirement: 30 WPM net speed. Your result on <strong>' + esc(S.clerkExam.docTitle) + '</strong> (' + S.clerkExam.minutes + ' minutes): <strong>Net ' + stats.wpm + ' WPM</strong> • Gross ' + grossWpm + ' WPM • Accuracy ' + stats.accuracy + '% • ' + stats.errors + ' errors. ' +
+      (verdict.passed ? 'You meet the Junior Clerk typing requirement — this result is saved in your Statistics.' : 'You need ' + (verdict.required - stats.wpm) + ' more net WPM to pass. Practise the document below and try the exam again — this result is saved in your Statistics.') + '</p></div>';
+  } else if (S.died) {
     statusHtml = '<div class="notice notice-warn"><strong>Sudden Death!</strong>' +
       '<p class="small-note">One wrong key ended the run at ' + Math.floor(stats.progress) + '% of the text. In Sudden Death there are no second chances — try again and type carefully.</p></div>';
   } else if (!gate.counted) {
@@ -1288,6 +1314,7 @@ $('btnResultClose').addEventListener('click', function () {
   if (s.kind === 'book') renderBookPages(s.bookId);
   else if (s.kind === 'story') go('stories');
   else if (s.kind === 'lesson' || s.kind === 'paragraph' || s.kind === 'drill') go('lessons');
+  else if (s.kind === 'clerk' || s.kind === 'clerk-exam') go('clerk');
   else go('dashboard');
 });
 $('btnResultRetry').addEventListener('click', function () {
@@ -1295,7 +1322,7 @@ $('btnResultRetry').addEventListener('click', function () {
   if (!lastResult) return;
   var s = lastResult.session;
   if (s.kind === 'endless') { startEndless(endlessCtx ? endlessCtx.cat : 'all'); return; }
-  startTyping({ kind: s.kind, id: s.id, storyId: s.storyId, chapter: s.chapter, bookId: s.bookId, page: s.page, title: s.title, target: s.target, savedTyped: '', timeLimit: s.timeLimit });
+  startTyping({ kind: s.kind, id: s.id, storyId: s.storyId, chapter: s.chapter, bookId: s.bookId, page: s.page, title: s.title, target: s.target, savedTyped: '', timeLimit: s.timeLimit, clerkExam: s.clerkExam });
 });
 var bgBtn = $('btnBigramDrill');
   if (bgBtn) bgBtn.addEventListener('click', function () { $('resultModal').classList.add('hidden'); startSmartPractice(); });
@@ -1420,6 +1447,66 @@ function renderSpeedTest() {
   });
 }
 
+
+/* ---------------- v3.1 Junior Clerk pack ----------------
+ * Professional letters, official documents and clerk-test passages
+ * (built-in bank: ContentData.EN_CLERK, English track only), typed in
+ * the ordinary practice flow — plus an EXAM mode: a fixed 5 or 10
+ * minute countdown on one chosen document, judged against the typical
+ * Junior Clerk (BPS-11) requirement of 30 net WPM. Exam results are
+ * saved to Statistics with kind 'clerk-exam' and an examPass flag. */
+function clerkDocs() { return ContentData.EN_CLERK || []; }
+function renderClerk() {
+  if (track !== 'en') {
+    view('<h1>Junior Clerk</h1><div class="card"><p>The Junior Clerk pack — professional letters, office documents and the exam test — is in <strong>English</strong>. Please choose the <strong>English Typing</strong> track on the Home screen to use it.</p>' +
+      '<button class="btn gradient" id="btnClerkHome">Go to Home</button></div>');
+    $('btnClerkHome').addEventListener('click', function () { go('home'); });
+    return;
+  }
+  var docs = clerkDocs();
+  function groupHtml(type, heading, blurb) {
+    var rows = docs.filter(function (d) { return d.type === type; }).map(function (d) {
+      var words = d.text.split(/\s+/).length;
+      return '<div class="list-row clickable" data-clerk="' + d.id + '"><div class="row-main"><div class="row-title">' + esc(d.title) + '</div>' +
+        '<div class="row-meta">' + words + ' words — official Pakistan office English</div></div>' +
+        '<div class="row-side"><span class="pill">' + esc(type) + '</span>' + CHEV_SVG + '</div></div>';
+    }).join('');
+    return '<h2>' + heading + '</h2><p class="sub">' + blurb + '</p><div class="list">' + rows + '</div>';
+  }
+  view('<h1>Junior Clerk — Typing Test Preparation</h1>' +
+    '<p class="sub">Real office documents to practise on: job applications, leave applications, office orders, memos, circulars, minutes and test passages — the kind of English a Junior Clerk (BPS-11) types every day. Click any document to type it in the normal practice flow, or take the exam below.</p>' +
+    '<div class="card"><h2 style="margin-top:0">Exam Test — Junior Clerk Requirement: 30 WPM</h2>' +
+    '<p class="sub">Pick a document and a time. The clock counts down, your live WPM stays on screen, and at the end you get a clear <strong>PASS</strong> or <strong>TRY AGAIN</strong> verdict: pass means a net speed of <strong>30 WPM or more</strong> — the typical Junior Clerk typing-test requirement. The document repeats if you finish it, exactly like the real test hall supply of text. The result is saved in your Statistics.</p>' +
+    '<div class="rowflex"><label>Document: <select class="sel" id="ckDoc">' +
+    docs.map(function (d) { return '<option value="' + d.id + '">' + esc(d.title) + '</option>'; }).join('') +
+    '</select></label>' +
+    '<label>Time: <select class="sel" id="ckMinutes"><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>' +
+    '<button class="btn gradient" id="btnStartClerkExam">Start Exam</button></div></div>' +
+    groupHtml('Letter', 'Professional Letters', 'Applications and letters exactly as they are written in Pakistan government offices — practise them until the format feels automatic.') +
+    groupHtml('Official Document', 'Official Documents', 'Memorandums, office orders, circulars, meeting minutes, an official email and a monthly progress report.') +
+    groupHtml('Passage', 'Test Passages', 'General English passages on office and administration themes, of the kind used in clerk typing tests.'));
+  document.querySelectorAll('[data-clerk]').forEach(function (el) {
+    el.addEventListener('click', function () { startClerkDoc(el.getAttribute('data-clerk')); });
+  });
+  $('btnStartClerkExam').addEventListener('click', function () {
+    startClerkExam($('ckDoc').value, parseInt($('ckMinutes').value, 10));
+  });
+}
+function startClerkDoc(id) {
+  var d = clerkDocs().filter(function (x) { return x.id === id; })[0];
+  if (!d) return;
+  startTyping({ kind: 'clerk', id: d.id, title: 'Junior Clerk — ' + d.title, target: d.text, savedTyped: '' });
+}
+function startClerkExam(docId, secs) {
+  var d = clerkDocs().filter(function (x) { return x.id === docId; })[0] || clerkDocs()[0];
+  if (!d) return;
+  var target = d.text;
+  while (target.length < secs * 25) target += ' ' + d.text; // never run out of text, like the Speed Test
+  startTyping({
+    kind: 'clerk-exam', id: d.id, title: 'Junior Clerk Exam — ' + d.title, target: target, savedTyped: '', timeLimit: secs,
+    clerkExam: { docId: d.id, docTitle: d.title, minutes: Math.round(secs / 60) }
+  });
+}
 
 /* ---------------- v3.0 Endless Mode — the newspaper loop ----------------
  * A chain of ordinary typing sessions over the built-in newspaper bank.
@@ -1793,6 +1880,7 @@ function renderStats() {
   if (ss.some(function (s) { return s.wpm >= 100; })) badges.push('Speed Demon — 100+ WPM');
   if (ss.some(function (s) { return s.accuracy === 100 && s.correctChars >= 100; })) badges.push('Perfectionist — 100% Accuracy');
   if (ss.some(function (s) { return s.kind === 'race' && s.place === 1; })) badges.push('Race Winner');
+  if (ss.some(function (s) { return s.kind === 'clerk-exam' && s.examPass; })) badges.push('Junior Clerk Ready — Exam Passed at 30+ WPM');
   if (ss.some(function (s) { return (s.consistency || 0) >= 90; })) badges.push('Metronome — 90%+ Consistency');
   var grammarHtml = '';
   if (t === 'en') {
@@ -1865,7 +1953,11 @@ function renderHelp() {
     '<p><strong>Endless Mode</strong> (in the sidebar) gives you newspaper-style paragraphs — news, sports, weather, city life, science and business — in an endless loop. The moment you finish one paragraph, the next loads by itself. The clock never resets between paragraphs, and the bar at the top always shows your <strong>live session WPM</strong>, accuracy and time, Monkeytype style.</p>' +
     '<p>A word that contains a mistake is underlined in red when you finish it, so you can see which words went wrong without stopping. When you have had enough, press <strong>End Session</strong>: you get a full report with your session speed graph, a paragraph-by-paragraph breakdown and your wrong keys. A session counts in Statistics once you have typed at least 50 characters.</p></div>' +
 
-    '<h2>12. Updates</h2><div class="card">' +
+    '<h2>12. Junior Clerk — exam preparation (English)</h2><div class="card">' +
+    '<p><strong>Junior Clerk</strong> (in the sidebar, English track) is a practice pack for government Junior Clerk (BPS-11) typing tests. It holds real office documents: job and leave applications, an office memorandum, an office order, a circular, meeting minutes, an official email and test passages — click any document to type it like a normal practice text.</p>' +
+    '<p>The <strong>Exam Test</strong> at the top of that screen works like the real test: choose a document, take a fixed <strong>5 or 10 minute</strong> countdown with your live WPM on screen, and receive a <strong>PASS / TRY AGAIN</strong> verdict. The Junior Clerk requirement is a net speed of <strong>30 WPM</strong> — net means only your correct words count. Exam results are saved in Statistics with an exam badge when you pass.</p></div>' +
+
+    '<h2>13. Updates</h2><div class="card">' +
     '<p>When a new version is available, the packaged app can offer it with a small <strong>Download / Later</strong> message (Settings also has a "Check for Updates" button). Nothing is ever downloaded without you asking.</p></div>');
 }
 

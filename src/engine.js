@@ -304,6 +304,18 @@ function endlessAnalytics(segments, keyLog, seconds) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* v3.1 — Junior Clerk exam verdict. The typical Junior Clerk (BPS-11) */
+/* typing-test requirement is a NET speed of 30 words per minute: the  */
+/* candidate passes when net WPM (correct characters only, exactly    */
+/* what computeStats reports as wpm) reaches the benchmark.           */
+/* ------------------------------------------------------------------ */
+var CLERK_PASS_WPM = 30;
+function clerkVerdict(netWpm, accuracy) {
+  var w = Math.round(Number(netWpm) || 0);
+  return { required: CLERK_PASS_WPM, netWpm: w, accuracy: accuracy, passed: w >= CLERK_PASS_WPM };
+}
+
 var TypingEngine = {
   computeStats: computeStats,
   analyzeSession: analyzeSession,
@@ -316,7 +328,9 @@ var TypingEngine = {
   copyModeNotes: copyModeNotes,
   shuffleIndices: shuffleIndices,
   nextEndlessIndex: nextEndlessIndex,
-  endlessAnalytics: endlessAnalytics
+  endlessAnalytics: endlessAnalytics,
+  CLERK_PASS_WPM: CLERK_PASS_WPM,
+  clerkVerdict: clerkVerdict
 };
 
 // v2.0 deep analytics. keyLog entries: { t: ms since session start,
