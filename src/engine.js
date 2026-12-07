@@ -213,6 +213,97 @@ function copyModeNotes(target, typed) {
   return { capitals: toList(caps), punctuation: toList(punct) };
 }
 
+/* ------------------------------------------------------------------ */
+/* v3.0 — Endless Mode (the newspaper loop).                           */
+/* The loop serves paragraphs from a bank in shuffled order: every    */
+/* item appears once before any repeats, and a reshuffle never puts   */
+/* the just-finished item first again. The queue state is a plain     */
+/* object so the app can keep it across chained typing sessions.      */
+/* ------------------------------------------------------------------ */
+function shuffleIndices(n, rand) {
+  var rnd = typeof rand === 'function' ? rand : Math.random;
+  var out = [];
+  for (var i = 0; i < n; i++) out.push(i);
+  for (var j = out.length - 1; j > 0; j--) {
+    var k = Math.floor(rnd() * (j + 1));
+    var tmp = out[j]; out[j] = out[k]; out[k] = tmp;
+  }
+  return out;
+}
+
+// state: { order: [indices], pos: number, last: index served (-1 first) }
+function nextEndlessIndex(state, count, rand) {
+  if (!count || count < 1) return -1;
+  if (!state.order || state.pos >= state.order.length) {
+    state.order = shuffleIndices(count, rand);
+    if (count > 1 && state.order[0] === state.last) {
+      var tmp = state.order[0]; state.order[0] = state.order[1]; state.order[1] = tmp;
+    }
+    state.pos = 0;
+  }
+  var idx = state.order[state.pos++];
+  state.last = idx;
+  return idx;
+}
+
+/* Aggregate a whole Endless session: many typed segments (one per
+ * paragraph) plus ONE combined key log whose t values are absolute ms
+ * since the session started (the app keeps the clock running across
+ * paragraphs, so the per-second pace graph spans the whole session). */
+function endlessAnalytics(segments, keyLog, seconds) {
+  segments = Array.isArray(segments) ? segments : [];
+  var correct = 0, errors = 0, typedChars = 0, bestStreak = 0;
+  var wrongKeys = {}, wrongWords = {};
+  var perSegment = segments.map(function (seg) {
+    var st = computeStats(seg.target, seg.typed, seg.seconds || 0);
+    correct += st.correctChars; errors += st.errors; typedChars += st.typedChars;
+    if (st.bestStreak > bestStreak) bestStreak = st.bestStreak;
+    Object.keys(st.wrongKeys).forEach(function (k) { wrongKeys[k] = (wrongKeys[k] || 0) + st.wrongKeys[k]; });
+    st.topWrongWords.forEach(function (w) { wrongWords[w.key] = (wrongWords[w.key] || 0) + w.count; });
+    return st;
+  });
+  var minutes = seconds > 0 ? seconds / 60 : 0;
+  var wpm = minutes > 0 ? Math.round((correct / 5) / minutes) : 0;
+  var rawWpm = minutes > 0 ? Math.round((typedChars / 5) / minutes) : 0;
+  var accuracy = typedChars > 0 ? Math.round((correct / typedChars) * 1000) / 10 : 100;
+  function topN(obj, n) {
+    return Object.keys(obj).map(function (k) { return { key: k, count: obj[k] }; })
+      .sort(function (a, b) { return b.count - a.count; }).slice(0, n);
+  }
+  // per-second buckets from the combined log (same maths as analyzeSession)
+  var log = Array.isArray(keyLog) ? keyLog : [];
+  var dur = Math.max(1, Math.ceil(seconds));
+  var perSecond = [];
+  for (var s = 0; s < dur; s++) perSecond.push({ s: s + 1, correct: 0, errors: 0 });
+  log.forEach(function (en) {
+    var sec = Math.min(dur - 1, Math.max(0, Math.floor(en.t / 1000)));
+    if (en.ok) perSecond[sec].correct++; else perSecond[sec].errors++;
+  });
+  var cumCorrect = 0;
+  perSecond.forEach(function (b) {
+    cumCorrect += b.correct;
+    b.cumCorrect = cumCorrect;
+    b.wpm = Math.round((cumCorrect / 5) / (b.s / 60));
+  });
+  var consistency = 100;
+  var counts = perSecond.map(function (b) { return b.correct; });
+  if (counts.length >= 3) {
+    var mean = counts.reduce(function (a, c) { return a + c; }, 0) / counts.length;
+    if (mean > 0) {
+      var varr = counts.reduce(function (a, c) { return a + (c - mean) * (c - mean); }, 0) / counts.length;
+      consistency = Math.max(0, Math.round(100 * (1 - Math.sqrt(varr) / mean)));
+    }
+  }
+  return {
+    wpm: wpm, rawWpm: rawWpm, accuracy: accuracy, errors: errors,
+    correctChars: correct, typedChars: typedChars, seconds: Math.round(seconds),
+    bestStreak: bestStreak, wrongKeys: wrongKeys,
+    topWrongKeys: topN(wrongKeys, 8), topWrongWords: topN(wrongWords, 8),
+    perSecond: perSecond, pace: perSecond.map(function (b) { return b.cumCorrect; }),
+    consistency: consistency, segments: perSegment
+  };
+}
+
 var TypingEngine = {
   computeStats: computeStats,
   analyzeSession: analyzeSession,
@@ -222,7 +313,10 @@ var TypingEngine = {
   computeStreak: computeStreak,
   levelInfo: levelInfo,
   weeklyData: weeklyData,
-  copyModeNotes: copyModeNotes
+  copyModeNotes: copyModeNotes,
+  shuffleIndices: shuffleIndices,
+  nextEndlessIndex: nextEndlessIndex,
+  endlessAnalytics: endlessAnalytics
 };
 
 // v2.0 deep analytics. keyLog entries: { t: ms since session start,

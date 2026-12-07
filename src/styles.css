@@ -530,3 +530,31 @@ body.zen .livebar, body.zen .typing-actions, body.zen .kb { opacity: 0; pointer-
 body.mica { background: color-mix(in srgb, var(--bg) 83%, transparent); }
 body.mica #sidebar { background: color-mix(in srgb, var(--surface) 80%, transparent); }
 body.mica .card, body.mica .panel { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+
+/* ================= v3.0 ================= */
+/* Monkeytype-style live HUD: the stat bar loses its card chrome while
+   typing — no box, no dividers, just big quiet numbers over the text,
+   with the live WPM readout dominant. */
+.livebar {
+  background: transparent; border: none; border-radius: 0;
+  padding: var(--sp-1) 0 var(--sp-2); margin: var(--sp-3) 0 var(--sp-2);
+  align-items: baseline;
+}
+.stat-chip { border-left: none; padding: 0 var(--sp-5) 0 0; flex: 0 0 auto; }
+.stat-chip .v { font-size: 21px; color: var(--muted); }
+.stat-chip .k { margin-top: 1px; }
+.stat-chip.wpm-chip { padding-right: var(--sp-6); }
+.stat-chip.wpm-chip .v { font-size: 36px; font-weight: 700; color: var(--accent); line-height: 1.05; }
+.live-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 99px;
+  background: var(--ok); margin-right: 5px; vertical-align: 1px;
+  animation: blink 1.6s steps(1) infinite;
+}
+/* v3.0 word tint: a finished word that contained any mistake is marked
+   as a whole. Paint-only properties (underline everywhere; background
+   only on non-Urdu text) — box properties would break Nastaliq shaping,
+   exactly as the v2.0.1 fix established. */
+.type-text .ch.wbad { text-decoration: underline; text-decoration-color: var(--err); text-underline-offset: 4px; }
+.type-text:not(.urdu-text) .ch.wbad { background: var(--err-bg); }
+/* Endless Mode banner */
+.endless-card { margin-bottom: var(--sp-4); border-left: 3px solid var(--accent); }

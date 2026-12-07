@@ -16,7 +16,7 @@ var Store = {
 };
 
 /* ---- v1.3 redesign: presentational shell helpers (no logic changes) ---- */
-var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', modes: 'Game Modes', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
+var PAGE_TITLES = { home: 'Home', dashboard: 'Dashboard', lessons: 'Lessons', stories: 'Stories', books: 'Book Library', freewrite: 'Free Write', speedtest: 'Speed Test', modes: 'Game Modes', endless: 'Endless Mode', chart: 'Phonetic Chart', stats: 'Statistics', help: 'Help', settings: 'Settings', typing: 'Typing' };
 function setPageTitle(t) { var el = document.getElementById('pageTitle'); if (el) el.textContent = t; }
 var _saveStatusTimer = null;
 function updateSaveStatus() {
@@ -126,6 +126,7 @@ function trackName() { return track === 'ur' ? 'Urdu Typing (Phonetic)' : track 
 function lessonsOf() { return track === 'ur' ? ContentData.UR_LESSONS : track === 'ru' ? ContentData.RU_LESSONS : ContentData.EN_LESSONS; }
 function storiesOf() { return track === 'ur' ? ContentData.UR_STORIES : track === 'ru' ? ContentData.RU_STORIES : ContentData.EN_STORIES; }
 function paragraphsOf() { return track === 'ur' ? ContentData.UR_PARAGRAPHS : track === 'ru' ? ContentData.RU_PARAGRAPHS : ContentData.EN_PARAGRAPHS; }
+function newsOf() { return track === 'ur' ? ContentData.UR_NEWS : track === 'ru' ? ContentData.RU_NEWS : ContentData.EN_NEWS; }
 
 /* ---------------- navigation ---------------- */
 var currentScreen = 'home';
@@ -139,6 +140,7 @@ function refreshNav() {
   $('navSpeedTest').classList.toggle('disabled', !track);
   $('navFreeWrite').classList.toggle('disabled', track !== 'en');
   var nm = $('navModes'); if (nm) nm.classList.toggle('disabled', !track);
+  var ne = $('navEndless'); if (ne) ne.classList.toggle('disabled', !track);
   document.querySelectorAll('.nav-btn').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-nav') === currentScreen);
   });
@@ -159,6 +161,7 @@ function go(screen) {
   else if (screen === 'freewrite') renderFreeWrite();
   else if (screen === 'speedtest') renderSpeedTest();
   else if (screen === 'modes') renderModes();
+  else if (screen === 'endless') renderEndless();
   else if (screen === 'chart') renderChart();
   else if (screen === 'stats') renderStats();
 }
@@ -298,6 +301,7 @@ function renderDashboard() {
         ? '<div class="card clickable" id="contFw"><h2 style="margin-top:0">Free Write</h2><p class="sub">Write your own English with the Grammar Coach.</p><button class="btn">Start Writing</button></div>'
         : '') +
       '<div class="card clickable" id="contTest"><h2 style="margin-top:0">Speed Test</h2><p class="sub">1 / 2 / 5 minute timed typing tests.</p><button class="btn">Start Test</button></div>' +
+      '<div class="card clickable" id="contEndless"><h2 style="margin-top:0">Endless Mode</h2><p class="sub">Newspaper paragraphs in an endless loop — live WPM always on screen.</p><button class="btn">Start the Loop</button></div>' +
     '</div>'
   );
   $('contLesson').addEventListener('click', function () { startLesson(nextLesson.id); });
@@ -305,6 +309,7 @@ function renderDashboard() {
   $('contBooks').addEventListener('click', function () { go('books'); });
   var fw = $('contFw'); if (fw) fw.addEventListener('click', function () { go('freewrite'); });
   var tst = $('contTest'); if (tst) tst.addEventListener('click', function () { go('speedtest'); });
+  var enl = $('contEndless'); if (enl) enl.addEventListener('click', function () { go('endless'); });
 }
 
 /* ---------------- lessons ---------------- */
@@ -554,7 +559,7 @@ function startTyping(opts) {
   view(
     '<h1>' + esc(S.title) + '</h1>' +
     '<div class="livebar">' +
-      '<div class="stat-chip"><div class="v" id="tWpm">0</div><div class="k">WPM</div></div>' +
+      '<div class="stat-chip wpm-chip"><div class="v" id="tWpm">0</div><div class="k"><span class="live-dot"></span>WPM — Live</div></div>' +
       '<div class="stat-chip"><div class="v" id="tAcc">100%</div><div class="k">Accuracy</div></div>' +
       '<div class="stat-chip"><div class="v" id="tErr">0</div><div class="k">Errors</div></div>' +
       '<div class="stat-chip"><div class="v" id="tTime">0:00</div><div class="k">Time</div></div>' +
@@ -574,10 +579,17 @@ function startTyping(opts) {
   renderTyping();
   $('btnPause').addEventListener('click', togglePause);
   $('btnRestart').addEventListener('click', function () {
-    S.units = []; S._typed = ''; S.keyLog = []; S.elapsedBase = 0; S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
+    S.units = []; S._typed = '';
+    if (S.kind === 'endless' && S.endless) { S.keyLog = S.endless.combinedLog; S.elapsedBase = S.endless.secondsBase; }
+    else { S.keyLog = []; S.elapsedBase = 0; }
+    S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
     persistTypedNow(); renderTyping();
   });
-  $('btnFinish').addEventListener('click', function () { finishTyping(); });
+  $('btnFinish').addEventListener('click', function () {
+    if (S && S.kind === 'endless') S._endlessEndRequested = true; // v3.0: the button ENDS an endless session
+    finishTyping();
+  });
+  if (S.kind === 'endless') $('btnFinish').textContent = 'End Session';
   document.querySelectorAll('.panel').forEach(function (p) { p.addEventListener('click', focusCapture); });
   focusCapture();
   // v2.0: a webfont (JetBrains Mono / Nastaliq) finishing after first paint
@@ -686,14 +698,69 @@ function renderTyping() {
     t.appendChild(S._cursorEl); // appendChild moves it to the end if present
   } else if (S._cursorEl) { S._cursorEl.remove(); S._cursorEl = null; }
   S._rendered = typed;
+  updateWordTint(typed);
   queueCaretMove();
   updateLiveBar();
   updateKb();
 }
+// v3.0 word-level error tint (Monkeytype style): when a word is finished
+// — its closing space typed, or the text ends — the WHOLE word is tinted
+// if any letter in it was ever wrong. The flow never stops; the user just
+// sees which words went wrong. Only the current word and the most recent
+// completed word are touched per keystroke, so the keystroke path stays
+// light. The tint is paint-only (underline / background on Latin text),
+// never a box property — Urdu Nastaliq shaping is unaffected.
+function refSpanClass(i, typed) {
+  if (i < typed.length) return typed[i] === S.target[i] ? (S._everWrong[i] ? 'ok fixed' : 'ok') : 'bad';
+  return i === typed.length ? 'cur' : 'todo';
+}
+function paintWord(start, end, typed, bad) {
+  for (var i = start; i < end; i++) {
+    var sp = S._refSpans[i]; if (!sp) continue;
+    sp.className = 'ch ' + refSpanClass(i, typed) + (bad ? ' wbad' : '');
+  }
+}
+function updateWordTint(typed) {
+  if (!S || !S._refSpans || S._domTarget !== S.target) return;
+  var target = S.target;
+  // the word the cursor is in is not judged yet — clear any old tint
+  var curStart = typed.length;
+  while (curStart > 0 && target[curStart - 1] !== ' ') curStart--;
+  var curEnd = curStart;
+  while (curEnd < target.length && target[curEnd] !== ' ') curEnd++;
+  paintWord(curStart, Math.min(curEnd, Math.max(typed.length, curStart)), typed, false);
+  // judge the most recently completed word (ends at the last typed space,
+  // or at the end of the text when everything is typed)
+  var sp = typed.length - 1;
+  if (sp < 0 || target[sp] !== ' ') {
+    if (typed.length === target.length && target.length) sp = target.length;
+    else return;
+  }
+  var wStart = sp - 1;
+  while (wStart > 0 && target[wStart - 1] !== ' ') wStart--;
+  if (sp === target.length) wStart = curStart;
+  var bad = false;
+  for (var i = wStart; i < sp && i < target.length; i++) if (S._everWrong[i]) { bad = true; break; }
+  paintWord(wStart, Math.min(sp, target.length), typed, bad);
+}
 function updateLiveBar() {
   if (!S) return;
   var st;
-  if (S._correct != null) {
+  if (S.kind === 'endless' && S.endless && S._correct != null) {
+    // v3.0: the Endless HUD shows SESSION totals (all paragraphs so far
+    // plus the current one) over the session's continuous clock, while
+    // Progress stays per-paragraph so the bar still fills each time.
+    var tot = S.endless.totals;
+    var allCorrect = tot.correct + S._correct;
+    var allTyped = tot.typed + typedStr().length;
+    var secsE = Math.max(1, elapsedSec());
+    st = {
+      wpm: Math.round((allCorrect / 5) / (secsE / 60)),
+      accuracy: allTyped ? Math.round((allCorrect / allTyped) * 1000) / 10 : 100,
+      errors: tot.errors + (S._errors || 0),
+      progress: S.target.length ? Math.round((typedStr().length / S.target.length) * 1000) / 10 : 0
+    };
+  } else if (S._correct != null) {
     // v1.3.1: incremental counts maintained by renderTyping — no full-text scan per keystroke.
     var typedLen = typedStr().length, secs = Math.max(1, elapsedSec());
     st = { wpm: Math.round((S._correct / 5) / (secs / 60)), accuracy: typedLen ? Math.round((S._correct / typedLen) * 1000) / 10 : 100, errors: S._errors || 0, progress: S.target.length ? Math.round((typedLen / S.target.length) * 1000) / 10 : 0 };
@@ -887,7 +954,10 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Tab') { window._tabHeld = true; setTimeout(function () { window._tabHeld = false; }, 400); if (currentScreen === 'typing') e.preventDefault(); return; }
   if (restart) {
     e.preventDefault();
-    S.units = []; S._typed = ''; S.keyLog = []; S.elapsedBase = 0; S.startedAt = null; S.paused = false;
+    S.units = []; S._typed = '';
+    if (S.kind === 'endless' && S.endless) { S.keyLog = S.endless.combinedLog; S.elapsedBase = S.endless.secondsBase; }
+    else { S.keyLog = []; S.elapsedBase = 0; }
+    S.startedAt = null; S.paused = false;
     var pb = $('btnPause'); if (pb) pb.textContent = 'Pause';
     persistTypedNow(); renderTyping(); focusCapture();
   }
@@ -982,6 +1052,14 @@ function updateKb() {
 /* ---------------- finish + result report ---------------- */
 function finishTyping() {
   if (!S || S.finished) return;
+  // v3.0 Endless Mode: finishing a paragraph never stops the loop — the
+  // next newspaper paragraph loads at once. Only the End Session button
+  // (which sets _endlessEndRequested) closes the session with a summary.
+  if (S.kind === 'endless') {
+    if (S._endlessEndRequested) finishEndlessSession();
+    else advanceEndless();
+    return;
+  }
   persistTypedNow();
   stopTimer(); S.finished = true;
   var typed = typedStr();
@@ -1216,6 +1294,7 @@ $('btnResultRetry').addEventListener('click', function () {
   $('resultModal').classList.add('hidden');
   if (!lastResult) return;
   var s = lastResult.session;
+  if (s.kind === 'endless') { startEndless(endlessCtx ? endlessCtx.cat : 'all'); return; }
   startTyping({ kind: s.kind, id: s.id, storyId: s.storyId, chapter: s.chapter, bookId: s.bookId, page: s.page, title: s.title, target: s.target, savedTyped: '', timeLimit: s.timeLimit });
 });
 var bgBtn = $('btnBigramDrill');
@@ -1341,6 +1420,155 @@ function renderSpeedTest() {
   });
 }
 
+
+/* ---------------- v3.0 Endless Mode — the newspaper loop ----------------
+ * A chain of ordinary typing sessions over the built-in newspaper bank.
+ * The session clock (elapsedBase), the per-key log and the HUD totals are
+ * carried across paragraphs, so WPM / accuracy / time are SESSION figures
+ * and the result graph spans the whole loop. Finishing a paragraph loads
+ * the next one immediately (see finishTyping); only "End Session" stops. */
+var endlessCtx = null;
+
+function endlessCategories() {
+  var cats = [];
+  newsOf().forEach(function (n) { if (cats.indexOf(n.cat) < 0) cats.push(n.cat); });
+  return cats;
+}
+function renderEndless() {
+  var bank = newsOf();
+  var cats = endlessCategories();
+  view('<h1>Endless Mode — The Newspaper Loop</h1>' +
+    '<p class="sub">Newspaper paragraphs, one after another, with no finish line. The moment you complete a paragraph, the next one loads by itself — the clock and your speed keep running across the whole session, and your live WPM is always on screen. Stop whenever you like with the End Session button and get a full report.</p>' +
+    '<div class="card"><div class="rowflex"><label>Section: <select class="sel" id="endCat">' +
+    '<option value="all">All sections (' + bank.length + ' paragraphs)</option>' +
+    cats.map(function (c) {
+      var n = bank.filter(function (x) { return x.cat === c; }).length;
+      return '<option value="' + esc(c) + '">' + esc(c) + ' (' + n + ')</option>';
+    }).join('') +
+    '</select></label>' +
+    '<button class="btn gradient" id="btnStartEndless">Start the Loop</button></div>' +
+    '<p class="small-note">Paragraphs arrive in a shuffled order — every paragraph appears once before any repeats. Everything is built into the app; no internet is needed.</p></div>');
+  $('btnStartEndless').addEventListener('click', function () { startEndless($('endCat').value); });
+}
+function startEndless(cat) {
+  var bank = newsOf().filter(function (n) { return cat === 'all' || n.cat === cat; });
+  if (!bank.length) bank = newsOf().slice();
+  endlessCtx = {
+    cat: cat, bank: bank,
+    queue: { order: null, pos: 0, last: -1 },
+    totals: { correct: 0, errors: 0, typed: 0 },
+    done: [],          // { item, target, typed, seconds } per finished paragraph
+    combinedLog: [],   // one key log for the whole session (absolute ms)
+    secondsBase: 0,    // session elapsed seconds when this paragraph began
+    current: null
+  };
+  launchEndlessItem();
+}
+function endlessBannerHtml() {
+  var c = endlessCtx;
+  return '<div class="card endless-card"><strong>Endless Mode</strong> — <span class="small-note">Paragraph ' + (c.done.length + 1) + ' • <span id="endDone">' + c.done.length + ' finished</span> • <span id="endWords">' + Math.round(c.totals.correct / 5) + ' words so far</span>. The next paragraph loads by itself — just keep typing. Press <strong>End Session</strong> for your report.</span></div>';
+}
+function launchEndlessItem() {
+  var c = endlessCtx; if (!c) return;
+  var item = c.bank[TypingEngine.nextEndlessIndex(c.queue, c.bank.length)];
+  c.current = item;
+  startTyping({
+    kind: 'endless', id: 'endless-' + item.id, title: 'Endless — ' + item.title, target: item.text, savedTyped: '',
+    bannerHtml: endlessBannerHtml(),
+    onTick: function () {
+      var d = $('endDone'), w = $('endWords');
+      if (d) d.textContent = endlessCtx.done.length + ' finished';
+      if (w) w.textContent = Math.round((endlessCtx.totals.correct + (S ? (S._correct || 0) : 0)) / 5) + ' words so far';
+    }
+  });
+  // continuity across paragraphs: same clock, same key log, HUD context
+  S.endless = c;
+  S.elapsedBase = c.secondsBase;
+  S.keyLog = c.combinedLog;
+}
+function advanceEndless() {
+  var c = endlessCtx; if (!c || !S) return;
+  stopTimer();
+  var totalElapsed = elapsedSec();
+  var paraSecs = Math.max(1, totalElapsed - c.secondsBase);
+  var stats = TypingEngine.computeStats(S.target, typedStr(), paraSecs);
+  c.done.push({ item: c.current, target: S.target, typed: typedStr(), seconds: paraSecs });
+  c.totals.correct += stats.correctChars;
+  c.totals.errors += stats.errors;
+  c.totals.typed += stats.typedChars;
+  c.secondsBase = totalElapsed;
+  launchEndlessItem();
+}
+function finishEndlessSession() {
+  var c = endlessCtx; if (!c || !S) return;
+  stopTimer(); S.finished = true;
+  var totalElapsed = elapsedSec();
+  var segments = c.done.map(function (d) { return { target: d.target, typed: d.typed, seconds: d.seconds }; });
+  var curTyped = typedStr();
+  if (curTyped.length) {
+    segments.push({ target: S.target, typed: curTyped, seconds: Math.max(1, totalElapsed - c.secondsBase) });
+  }
+  var agg = TypingEngine.endlessAnalytics(segments, c.combinedLog, Math.max(1, totalElapsed));
+  var counted = agg.typedChars >= 50;
+  var gate = { counted: counted, passed: counted };
+  lastResult = {
+    session: { kind: 'endless', id: 'endless', title: 'Endless Mode — Newspaper Loop', track: S.track, target: S.target },
+    stats: { wpm: agg.wpm, accuracy: agg.accuracy, errors: agg.errors, seconds: agg.seconds, correctChars: agg.correctChars, typedChars: agg.typedChars, progress: 100, bestStreak: agg.bestStreak, topWrongKeys: agg.topWrongKeys, topWrongWords: agg.topWrongWords, wrongKeys: agg.wrongKeys },
+    gate: gate, analytics: agg, next: null
+  };
+  if (counted) {
+    var rec = { date: Date.now(), kind: 'endless', title: 'Endless Mode — Newspaper Loop', wpm: agg.wpm, accuracy: agg.accuracy, errors: agg.errors, seconds: agg.seconds, correctChars: agg.correctChars, wrongKeys: agg.wrongKeys, rawWpm: agg.rawWpm, consistency: agg.consistency, pace: agg.pace };
+    rec.ref = { kind: 'endless', id: 'endless', targetLen: agg.typedChars };
+    sessions[S.track].push(rec);
+    saveSessions();
+    if (window.NumiSounds) NumiSounds.success();
+  }
+  showEndlessResult(agg, counted);
+}
+function showEndlessResult(agg, counted) {
+  var statusHtml = counted
+    ? '<div class="notice notice-success"><strong>Endless session saved.</strong>' +
+      '<p class="small-note">You completed ' + endlessCtx.done.length + ' full paragraph(s) in one unbroken loop. This session is recorded in your Statistics.</p></div>'
+    : '<div class="notice notice-warn"><strong>Practice — not counted.</strong>' +
+      '<p class="small-note">An Endless session is saved in your Statistics once you have typed at least 50 characters.</p></div>';
+  var maxW = Math.max(10, Math.max.apply(null, agg.perSecond.map(function (b) { return b.wpm; })));
+  var xFor = function (i) { return agg.perSecond.length > 1 ? Math.round((i / (agg.perSecond.length - 1)) * 500) + 10 : 260; };
+  var pts = agg.perSecond.map(function (b, i) { return xFor(i) + ',' + Math.round(105 - (b.wpm / maxW) * 90); }).join(' ');
+  var dots = agg.perSecond.map(function (b, i) {
+    if (!b.errors) return '';
+    return '<circle cx="' + xFor(i) + '" cy="' + Math.round(105 - (b.wpm / maxW) * 90) + '" r="4" fill="#f87171"><title>Second ' + b.s + ': ' + b.errors + ' error(s)</title></circle>';
+  }).join('');
+  var maxSegWpm = Math.max(10, Math.max.apply(null, agg.segments.map(function (s) { return s.wpm; })));
+  var segHtml = endlessCtx.done.map(function (d, i) {
+    var st = agg.segments[i];
+    return '<div class="bar-row"><span style="width:86px">' + esc(d.item.cat) + '</span><div class="bar"><div style="width:' + Math.round((st.wpm / maxSegWpm) * 100) + '%"></div></div><span>' + st.wpm + ' WPM • ' + st.accuracy + '%</span></div>';
+  }).join('');
+  var wrongKeysHtml = agg.topWrongKeys.length
+    ? agg.topWrongKeys.map(function (w) { return '<span class="pill">' + esc(w.key === ' ' ? 'Space' : w.key) + ' × ' + w.count + '</span>'; }).join(' ')
+    : 'None — perfect keys!';
+  $('resultBody').innerHTML =
+    statusHtml +
+    '<div class="result-grid">' +
+      '<div class="card"><div class="big">' + agg.wpm + '</div><div class="lbl">Session WPM</div></div>' +
+      '<div class="card"><div class="big">' + agg.accuracy + '%</div><div class="lbl">Accuracy</div></div>' +
+      '<div class="card"><div class="big">' + Math.round(agg.correctChars / 5) + '</div><div class="lbl">Words Typed</div></div>' +
+      '<div class="card"><div class="big">' + agg.seconds + 's</div><div class="lbl">Total Time</div></div>' +
+    '</div>' +
+    '<div class="stat-grid">' +
+      '<div class="card"><div class="big">' + agg.rawWpm + '</div><div class="lbl">Raw WPM (all keys)</div></div>' +
+      '<div class="card"><div class="big">' + agg.consistency + '%</div><div class="lbl">Consistency (steady rhythm)</div></div>' +
+      '<div class="card"><div class="big">' + agg.errors + '</div><div class="lbl">Errors</div></div>' +
+    '</div>' +
+    '<div class="card chart-card"><div class="panel-title">Speed over time — the whole session, red dots = seconds with errors</div>' +
+    '<svg viewBox="0 0 520 120" class="wpm-chart" role="img" aria-label="WPM chart"><polyline points="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="2"/>' + dots + '</svg></div>' +
+    (segHtml ? '<h3 class="result-sub">Paragraph by paragraph</h3>' + segHtml : '') +
+    '<p><strong>Top wrong keys:</strong> ' + wrongKeysHtml + '</p>' +
+    '<p class="small-note">Best correct streak: ' + agg.bestStreak + ' characters. Keyboard heatmap (yellow → red = more mistakes):</p>' +
+    buildHeatmap(agg.wrongKeys, track);
+  var nextBtn = $('btnResultNext');
+  if (nextBtn) nextBtn.classList.add('hidden');
+  $('resultModal').classList.remove('hidden');
+}
 
 /* ---------------- v2.0 game modes ---------------- */
 function wordPool() {
@@ -1493,6 +1721,7 @@ function renderModes() {
   view('<h1>Game Modes — ' + trackName() + '</h1>' +
     '<p class="sub">Short, focused ways to practise. Every finished run is saved in your Statistics with full analytics.</p>' +
     '<div class="grid">' +
+      '<div class="card"><h2 style="margin-top:0">Endless Mode</h2><p class="sub">The newspaper loop — paragraph after paragraph with live speed on screen and no finish line.</p><button class="btn gradient" id="btnEndless">Start the Loop</button></div>' +
       '<div class="card"><h2 style="margin-top:0">Time Attack</h2><p class="sub">How much can you type before the clock runs out?</p><div class="rowflex"><select class="sel" id="modeSecs"><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option></select><button class="btn gradient" id="btnTimeAttack">Start</button></div></div>' +
       '<div class="card"><h2 style="margin-top:0">Word Sprint</h2><p class="sub">A fixed set of words — finish them as fast as you can.</p><div class="rowflex"><select class="sel" id="modeWords"><option value="10">10 words</option><option value="25" selected>25 words</option><option value="50">50 words</option><option value="100">100 words</option></select><button class="btn gradient" id="btnWordSprint">Start</button></div></div>' +
       '<div class="card"><h2 style="margin-top:0">Racing</h2><p class="sub">You against three AI cars. Correct typing moves your car!</p><button class="btn gradient" id="btnRace">Start Race</button></div>' +
@@ -1502,6 +1731,7 @@ function renderModes() {
       '<div class="card"><h2 style="margin-top:0">Smart Practice</h2><p class="sub">Built from YOUR mistakes — the letter pairs and keys you miss most.</p><button class="btn gradient" id="btnSmart">Build My Practice</button></div>' +
     '</div>' +
     '<h2>Ghost Race — beat your own best</h2><div class="card">' + ghostHtml + '</div>');
+  $('btnEndless').addEventListener('click', function () { go('endless'); });
   $('btnTimeAttack').addEventListener('click', function () { startTimedTest(parseInt($('modeSecs').value, 10)); });
   $('btnWordSprint').addEventListener('click', function () { startWordSprint(parseInt($('modeWords').value, 10)); });
   $('btnRace').addEventListener('click', startRace);
@@ -1631,7 +1861,11 @@ function renderHelp() {
     '<p><strong>Game Modes</strong> (in the sidebar) adds Time Attack, Word Sprint, Quote Mode, Code Mode, Sudden Death and Smart Practice — which builds a drill from the letter pairs YOU miss most. <strong>Racing</strong> pits you against three AI cars: correct letters move your car. <strong>Ghost Race</strong> lets you race the pace of your own best run on any lesson, paragraph, story chapter or book page.</p>' +
     '<p>After every run, the result shows <strong>Deep Analytics</strong>: Raw vs Net WPM, a Consistency score, a speed graph, your slowest keys and your weak letter pairs. Handy shortcuts: <strong>Esc</strong> restarts a test instantly, and <strong>Ctrl+Alt+T</strong> anywhere in Windows opens a quick 30-second test. Zen mode (Settings) hides the menus while you type so nothing distracts you.</p></div>' +
 
-    '<h2>11. Updates</h2><div class="card">' +
+    '<h2>11. Endless Mode — the newspaper loop</h2><div class="card">' +
+    '<p><strong>Endless Mode</strong> (in the sidebar) gives you newspaper-style paragraphs — news, sports, weather, city life, science and business — in an endless loop. The moment you finish one paragraph, the next loads by itself. The clock never resets between paragraphs, and the bar at the top always shows your <strong>live session WPM</strong>, accuracy and time, Monkeytype style.</p>' +
+    '<p>A word that contains a mistake is underlined in red when you finish it, so you can see which words went wrong without stopping. When you have had enough, press <strong>End Session</strong>: you get a full report with your session speed graph, a paragraph-by-paragraph breakdown and your wrong keys. A session counts in Statistics once you have typed at least 50 characters.</p></div>' +
+
+    '<h2>12. Updates</h2><div class="card">' +
     '<p>When a new version is available, the packaged app can offer it with a small <strong>Download / Later</strong> message (Settings also has a "Check for Updates" button). Nothing is ever downloaded without you asking.</p></div>');
 }
 
