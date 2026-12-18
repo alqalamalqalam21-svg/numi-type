@@ -6,7 +6,7 @@
  */
 'use strict';
 
-function computeStats(target, typed, seconds) {
+function computeStats(target, typed, seconds, keyLog) {
   target = String(target); typed = String(typed);
   var correct = 0, errors = 0;
   var wrongKeys = {};   // expected char -> count
@@ -35,6 +35,17 @@ function computeStats(target, typed, seconds) {
   var minutes = seconds > 0 ? seconds / 60 : 0;
   var wpm = minutes > 0 ? Math.round((correct / 5) / minutes) : 0;
   var accuracy = typed.length > 0 ? Math.round((correct / typed.length) * 1000) / 10 : 100;
+  var keystrokes = typed.length, rawWpm = minutes > 0 ? Math.round((typed.length / 5) / minutes) : 0;
+  if (keyLog && keyLog.length) {
+    // v4.1 audit: corrected mistakes still count — accuracy/errors/raw
+    // come from every keystroke, not only the final text.
+    keystrokes = keyLog.length;
+    var badKeys = 0;
+    keyLog.forEach(function (k) { if (!k.ok) badKeys++; });
+    errors = badKeys;
+    accuracy = Math.round(((keystrokes - badKeys) / keystrokes) * 1000) / 10;
+    rawWpm = minutes > 0 ? Math.round((keystrokes / 5) / minutes) : 0;
+  }
   var progress = target.length > 0 ? Math.round((typed.length / target.length) * 1000) / 10 : 0;
 
   function topN(obj, n) {
@@ -53,7 +64,10 @@ function computeStats(target, typed, seconds) {
     bestStreak: bestStreak,
     topWrongKeys: topN(wrongKeys, 8),
     topWrongWords: topN(wrongWords, 8),
-    wrongKeys: wrongKeys
+    wrongKeys: wrongKeys,
+    wrongWords: wrongWords,
+    keystrokes: keystrokes,
+    rawWpm: rawWpm
   };
 }
 
@@ -276,7 +290,7 @@ function endlessAnalytics(segments, keyLog, seconds) {
     correct += st.correctChars; errors += st.errors; typedChars += st.typedChars;
     if (st.bestStreak > bestStreak) bestStreak = st.bestStreak;
     Object.keys(st.wrongKeys).forEach(function (k) { wrongKeys[k] = (wrongKeys[k] || 0) + st.wrongKeys[k]; });
-    st.topWrongWords.forEach(function (w) { wrongWords[w.key] = (wrongWords[w.key] || 0) + w.count; });
+    Object.keys(st.wrongWords || {}).forEach(function (w) { wrongWords[w] = (wrongWords[w] || 0) + st.wrongWords[w]; });
     return st;
   });
   var minutes = seconds > 0 ? seconds / 60 : 0;
@@ -304,6 +318,7 @@ function endlessAnalytics(segments, keyLog, seconds) {
   });
   var consistency = 100;
   var counts = perSecond.map(function (b) { return b.correct; });
+  if (seconds % 1 > 0.05 && counts.length > 3) counts = counts.slice(0, -1); // partial final second
   if (counts.length >= 3) {
     var mean = counts.reduce(function (a, c) { return a + c; }, 0) / counts.length;
     if (mean > 0) {
@@ -404,7 +419,7 @@ function profileStats(list, now) {
   var streak = computeStreak(ss.map(function (s) { return s.date; }), now);
   var byDay = [];
   for (var d = 13; d >= 0; d--) {
-    var dt = new Date(now - d * 86400000);
+    var dt = new Date(now); dt.setDate(dt.getDate() - d);
     var key = dt.toDateString();
     var daySs = ss.filter(function (s) { return new Date(s.date).toDateString() === key; });
     byDay.push({
@@ -422,6 +437,68 @@ function profileStats(list, now) {
     avgWpmLast10: avgWpmLast10, avgAccuracy: avgAcc, streak: streak,
     byDay: byDay, recent: recent
   };
+}
+
+
+/* ------------------------------------------------------------------ */
+/* v4.1 — Monkeytype-style test modes. generateLetters builds letter- */
+/* drill groups (e.g. "asdf jkl; qwer") for the Letters mode;          */
+/* buildTestText turns the mode-bar config into a target text + time  */
+/* limit for time / words / paragraph / letters / custom modes. Pure  */
+/* and deterministic with an injected rand, so tests can pin it.      */
+/* ------------------------------------------------------------------ */
+function generateLetters(letters, groups, rand) {
+  var random = typeof rand === 'function' ? rand : Math.random;
+  var pool = String(letters || 'asdfjkl;');
+  if (!pool.length) pool = 'asdfjkl;';
+  var out = [];
+  for (var g = 0; g < groups; g++) {
+    var len = 4 + Math.floor(random() * 3); // 4-6 letters per group
+    var w = '';
+    for (var i = 0; i < len; i++) w += pool[Math.floor(random() * pool.length)];
+    out.push(w);
+  }
+  return out.join(' ');
+}
+function clampNum(v, def, min, max) {
+  var n = Number(v);
+  if (!Number.isFinite(n)) n = def;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+function buildTestText(cfg, data, rand) {
+  cfg = cfg || {}; data = data || {};
+  cfg = Object.assign({}, cfg, {
+    time: clampNum(cfg.time, 30, 5, 600),
+    words: clampNum(cfg.words, 25, 1, 500),
+    paragraphs: clampNum(cfg.paragraphs, 1, 1, 20),
+    letters: clampNum(cfg.letters, 25, 1, 500)
+  });
+  var random = typeof rand === 'function' ? rand : Math.random;
+  var mode = cfg.mode || 'time';
+  var custom = String(cfg.customText || '').replace(/\s+/g, ' ').trim();
+  if (data.latin) custom = custom.replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+  if (mode === 'custom') {
+    if (!custom) custom = 'the quick brown fox jumps over the lazy dog';
+    return { target: custom, timeLimit: 0, label: 'Custom text — ' + custom.split(' ').length + ' words' };
+  }
+  if (mode === 'paragraph') {
+    var paras = (data.paragraphTexts || []).filter(Boolean);
+    if (!paras.length) paras = ['The sun rises early in the village and a new day begins.'];
+    var n = Math.max(1, Math.min(10, cfg.paragraphs || 1)), parts = [], start = Math.floor(random() * paras.length);
+    for (var i = 0; i < n; i++) parts.push(paras[(start + i) % paras.length]);
+    return { target: parts.join(' '), timeLimit: 0, label: 'Paragraph — ' + n + (n === 1 ? ' paragraph' : ' paragraphs') };
+  }
+  if (mode === 'letters') {
+    var groups = Math.max(5, Math.min(500, cfg.letters || 25));
+    return { target: generateLetters(data.letterPool, groups, random), timeLimit: 0, label: 'Letters — ' + groups + ' groups' };
+  }
+  if (mode === 'words') {
+    var wc = Math.max(5, Math.min(10000, cfg.words || 25));
+    return { target: generateWords(data.wordPool, wc, { punctuation: !!data.latin && !!cfg.punctuation, numbers: !!data.latin && !!cfg.numbers }, random), timeLimit: 0, label: wc + ' words' };
+  }
+  var secs = Math.max(5, Math.min(3600, cfg.time || 30));
+  var need = Math.ceil((secs * 25) / 6) + 12;
+  return { target: generateWords(data.wordPool, need, { punctuation: !!data.latin && !!cfg.punctuation, numbers: !!data.latin && !!cfg.numbers }, random), timeLimit: secs, label: secs + ' seconds' };
 }
 
 var TypingEngine = {
@@ -443,7 +520,9 @@ var TypingEngine = {
   lessonStars: lessonStars,
   profileStats: profileStats,
   charMark: charMark,
-  wordHasError: wordHasError
+  wordHasError: wordHasError,
+  generateLetters: generateLetters,
+  buildTestText: buildTestText
 };
 
 // v2.0 deep analytics. keyLog entries: { t: ms since session start,
@@ -452,8 +531,8 @@ function analyzeSession(target, typed, keyLog, seconds) {
   target = String(target); typed = String(typed);
   var base = computeStats(target, typed, seconds);
   var minutes = seconds > 0 ? seconds / 60 : 0;
-  var rawWpm = minutes > 0 ? Math.round((typed.length / 5) / minutes) : 0;
   var log = Array.isArray(keyLog) ? keyLog : [];
+  var rawWpm = minutes > 0 ? Math.round(((log.length || typed.length) / 5) / minutes) : 0;
   // per-second buckets
   var dur = Math.max(1, Math.ceil(seconds));
   var perSecond = [];
@@ -463,7 +542,7 @@ function analyzeSession(target, typed, keyLog, seconds) {
   var bigrams = {};    // two-char target pair -> error count
   var prevT = null;
   log.forEach(function (en) {
-    var sec = Math.min(dur - 1, Math.floor(en.t / 1000));
+    var sec = Math.max(0, Math.min(dur - 1, Math.floor(en.t / 1000)));
     if (en.ok) { perSecond[sec].correct++; } else {
       perSecond[sec].errors++;
       if (en.pos > 0 && en.pos < target.length) {

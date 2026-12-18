@@ -21,7 +21,7 @@ try {
 
 contextBridge.exposeInMainWorld('numiApp', {
   platform: process.platform,
-  version: '4.0.1',
+  version: '4.1.0',
   mica: process.argv.indexOf('--numi-mica=1') >= 0
 });
 
@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('numiData', {
 contextBridge.exposeInMainWorld('numiUpdate', {
   onAvailable: function (cb) { ipcRenderer.on('numi:update-available', function (e, info) { cb(info || {}); }); },
   onDownloaded: function (cb) { ipcRenderer.on('numi:update-downloaded', function () { cb(); }); },
+  onNone: function (cb) { ipcRenderer.on('numi:update-none', function () { cb(); }); },
   check: function () { ipcRenderer.send('numi:update-check'); },
   download: function () { ipcRenderer.send('numi:update-download'); },
   install: function () { ipcRenderer.send('numi:update-install'); }

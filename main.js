@@ -9,6 +9,13 @@ const path = require('path');
 const fs = require('fs');
 const { createDataStore } = require('./lib/datastore');
 
+// v4.1 audit: one instance only — two windows would fight over the data file.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { showMainWindow(); });
+}
+
 /* ---------------- file-backed data store ---------------- */
 let store = null;
 function getStore() {
@@ -81,9 +88,10 @@ ipcMain.handle('numi:import-data', async (event) => {
 // access token — so until the repo is public (or a token is provided),
 // update checks simply find nothing / fail quietly. The mechanism is in
 // place either way; nothing is ever downloaded without the user asking.
-let updater = null;
+let updater = null, updaterReady = false;
 function setupAutoUpdate(win) {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || updaterReady) return;
+  updaterReady = true;
   try {
     updater = require('electron-updater').autoUpdater;
   } catch (e) { return; }
@@ -95,7 +103,12 @@ function setupAutoUpdate(win) {
   updater.on('update-downloaded', () => {
     if (!win.isDestroyed()) win.webContents.send('numi:update-downloaded', {});
   });
-  updater.on('error', () => { /* offline / private repo / no release: stay silent */ });
+  updater.on('update-not-available', () => {
+    if (!win.isDestroyed()) win.webContents.send('numi:update-none', {});
+  });
+  updater.on('error', () => {
+    if (!win.isDestroyed()) win.webContents.send('numi:update-none', {});
+  });
   ipcMain.on('numi:update-check', () => {
     try { updater.checkForUpdates(); } catch (e) { /* ignore */ }
   });
@@ -103,6 +116,7 @@ function setupAutoUpdate(win) {
     try { updater.downloadUpdate(); } catch (e) { /* ignore */ }
   });
   ipcMain.on('numi:update-install', () => {
+    isQuitting = true; // tray interceptor must not fight the installer
     try { updater.quitAndInstall(); } catch (e) { /* ignore */ }
   });
   // One gentle check shortly after startup.
@@ -156,6 +170,9 @@ function createWindow() {
   if (isWin11) winOpts.backgroundMaterial = 'mica'; // Windows 11 material; Win10 keeps the solid colour
   const win = new BrowserWindow(winOpts);
   mainWin = win;
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (e) => { e.preventDefault(); });
+  win.webContents.session.setPermissionRequestHandler((wc, perm, cb) => cb(false));
   win.on('close', (e) => {
     if (trayPref && !isQuitting) { e.preventDefault(); win.hide(); }
   });

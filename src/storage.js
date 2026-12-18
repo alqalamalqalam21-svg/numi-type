@@ -80,7 +80,7 @@
     // 'numitype_pf_<id>_<key>'; settings stay shared. The registry lives
     // in 'numitype_profiles'. Existing (pre-profile) data is adopted by
     // the first profile, so an upgrade loses nothing.
-    var PROFILE_KEYS = ['progress', 'sessions', 'books', 'bookState', 'fwHistory', 'freewrite_text', 'track'];
+    var PROFILE_KEYS = ['progress', 'sessions', 'books', 'bookState', 'fwHistory', 'freewrite_text', 'track', 'testcfg'];
     var REG_KEY = 'numitype_profiles';
     var profiles = null;
     var profileDirty = [];
@@ -129,21 +129,31 @@
       Object.keys(dirty).forEach(function (k) {
         changed[k] = Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null;
       });
-      dirty = {};
       return changed;
     }
     function persistNow(sync) {
       if (bridge.saveKeys && (sync ? bridge.saveKeysSync : true)) {
         var changed = collectChanged();
-        if (!Object.keys(changed).length) return;
-        if (sync && bridge.saveKeysSync) { bridge.saveKeysSync(changed); return; }
-        if (!sync) { bridge.saveKeys(changed); return; }
-        // sync requested but no saveKeysSync: fall through to full sync save
+        var keys = Object.keys(changed);
+        if (!keys.length) return;
+        var markClean = function () { keys.forEach(function (k) { delete dirty[k]; }); };
+        if (sync && bridge.saveKeysSync) {
+          var okSync = false;
+          try { okSync = bridge.saveKeysSync(changed) !== false; } catch (e) { okSync = false; }
+          if (okSync) markClean(); // failed save stays dirty and retries
+          return;
+        }
+        if (!sync) {
+          var p;
+          try { p = bridge.saveKeys(changed); } catch (e) { return; }
+          if (p && p.then) p.then(function (ok) { if (ok !== false) markClean(); }, function () { /* stays dirty */ });
+          else markClean();
+          return;
+        }
       }
       var json = JSON.stringify(data);
-      dirty = {};
-      if (sync && bridge.saveSync) bridge.saveSync(json);
-      else if (bridge.save) bridge.save(json);
+      if (sync && bridge.saveSync) { try { if (bridge.saveSync(json) !== false) dirty = {}; } catch (e) { /* retry later */ } }
+      else if (bridge.save) { bridge.save(json); dirty = {}; }
     }
     function persistSoon() {
       if (timer !== null) cancel(timer);
@@ -162,7 +172,7 @@
       profiles: function () { return JSON.parse(JSON.stringify(profiles)); },
       activeProfile: function () { return profiles.list.find(function (p) { return p.id === profiles.active; }) || profiles.list[0]; },
       addProfile: function (name) {
-        var id = 'p' + Date.now().toString(36);
+        var id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         profiles.list.push({ id: id, name: String(name || 'Profile').slice(0, 40) || 'Profile' });
         saveRegistry(); persistSoon();
         return id;

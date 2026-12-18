@@ -48,11 +48,11 @@ var MISSPELLINGS = {
   neigbour:'neighbour', neibor:'neighbor', favrite:'favourite', favrit:'favourite', seige:'siege',
   travling:'travelling', liason:'liaison', adressing:'addressing', councel:'counsel', adviced:'advised', advices:'advice',
   informations:'information', furnitures:'furniture', homeworks:'homework', equipments:'equipment',
-  childrens:'children', peoples:'people', mans:'men', womans:'women', foots:'feet', tooths:'teeth',
-  sheeps:'sheep', deers:'deer', fishes:'fish', mouses:'mice', gooses:'geese', oxes:'oxen',
+  childrens:'children', mans:'men', womans:'women', foots:'feet', tooths:'teeth',
+  sheeps:'sheep', deers:'deer', mouses:'mice', gooses:'geese', oxes:'oxen',
   buyed:'bought', bringed:'brought', teached:'taught', catched:'caught', thinked:'thought',
   goed:'went', comed:'came', runned:'ran', eated:'ate', drinked:'drank', speaked:'spoke',
-  breaked:'broke', writed:'wrote', gived:'gave', taked:'took', seed:'saw', doed:'did',
+  breaked:'broke', writed:'wrote', gived:'gave', taked:'took', doed:'did',
   sayed:'said', maked:'made', finded:'found', telled:'told', selled:'sold', heared:'heard'
 };
 
@@ -95,6 +95,7 @@ function grammarCheck(text) {
   // 3) Capital letter at the start of a sentence (start of text + after . ! ?)
   var capRe = /(^|[.!?]\s+)([a-z])/g;
   while ((m = capRe.exec(text)) !== null) {
+    if (/\b(e\.g|i\.e|etc|Mr|Mrs|Ms|Dr|St)\.\s+$/.test(text.slice(0, m.index + m[1].length))) continue;
     var cpos = m.index + m[1].length;
     add(cpos, cpos + 1, 'Capitalisation', 'A sentence must start with a capital letter.', m[2].toUpperCase(),
       'Every new sentence begins with a capital letter: A–Z, not a–z.', 'Capital letter at sentence start');
@@ -110,6 +111,7 @@ function grammarCheck(text) {
   // 5) Repeated word ("the the")
   var rwRe = /\b([A-Za-z]+)(\s+)\1\b/gi;
   while ((m = rwRe.exec(text)) !== null) {
+    if (/^(ha|no|yes|very|so)$/i.test(m[1])) continue;
     add(m.index, m.index + m[0].length, 'Grammar', 'The word "' + m[1] + '" is repeated.', m[1],
       'The same word was typed twice by mistake. Keep it only once.', 'Repeated word');
   }
@@ -118,7 +120,7 @@ function grammarCheck(text) {
   var aRe = /\b(a|A)\s+([A-Za-z]+)/g;
   while ((m = aRe.exec(text)) !== null) {
     var next = m[2].toLowerCase();
-    if (/^[aeiou]/.test(next) && !A_EXCEPTIONS[next]) {
+    if ((/^[aeiou]/.test(next) && !A_EXCEPTIONS[next]) || AN_EXCEPTIONS[next]) {
       add(m.index, m.index + m[1].length, 'Grammar', 'Use "an" before a vowel sound.', m[1] === 'A' ? 'An' : 'an',
         'Use "an" before words starting with a vowel sound (a, e, i, o, u): an apple, an egg. Use "a" before other sounds: a book, a car.', 'a / an');
     }
@@ -126,7 +128,7 @@ function grammarCheck(text) {
   var anRe = /\b(an|An)\s+([A-Za-z]+)/g;
   while ((m = anRe.exec(text)) !== null) {
     var nx = m[2].toLowerCase();
-    if (!/^[aeiou]/.test(nx) && !AN_EXCEPTIONS[nx]) {
+    if ((! /^[aeiou]/.test(nx) && !AN_EXCEPTIONS[nx]) || A_EXCEPTIONS[nx]) {
       add(m.index, m.index + m[1].length, 'Grammar', 'Use "a" before a consonant sound.', m[1] === 'An' ? 'A' : 'a',
         'Use "a" before words starting with a consonant sound: a book, a teacher. Use "an" only before vowel sounds.', 'a / an');
     }

@@ -30,6 +30,35 @@ function updateSaveStatus() {
     el.innerHTML = '<span class="save-dot"></span>All changes saved';
   }, 700);
 }
+// v4.1 audit: modal focus — focus first button, trap Tab, Esc closes.
+var _modalReturnFocus = null;
+function focusModal(id) {
+  var m = document.getElementById(id); if (!m) return;
+  _modalReturnFocus = document.activeElement;
+  var btns = m.querySelectorAll('button:not([disabled])');
+  if (btns.length) btns[0].focus();
+}
+function closeModal(id) {
+  var m = document.getElementById(id); if (m) m.classList.add('hidden');
+  if (_modalReturnFocus && _modalReturnFocus.focus) _modalReturnFocus.focus();
+  _modalReturnFocus = null;
+}
+document.addEventListener('keydown', function (e) {
+  var open = ['resultModal', 'confirmModal'].map(function (id) { return document.getElementById(id); })
+    .filter(function (m) { return m && !m.classList.contains('hidden'); })[0];
+  if (!open) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (open.id === 'confirmModal') _confirmCb = null;
+    closeModal(open.id);
+  } else if (e.key === 'Tab') {
+    var btns = Array.prototype.slice.call(open.querySelectorAll('button:not([disabled]), input, textarea, select, a[href]'));
+    if (!btns.length) return;
+    var first = btns[0], last = btns[btns.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
 // One consistent confirmation modal for destructive actions.
 var _confirmCb = null;
 function showConfirm(title, text, confirmLabel, cb) {
@@ -40,6 +69,7 @@ function showConfirm(title, text, confirmLabel, cb) {
   document.getElementById('btnConfirmYes').textContent = confirmLabel;
   _confirmCb = cb;
   m.classList.remove('hidden');
+  focusModal('confirmModal');
 }
 
 var settings = Object.assign({
@@ -79,9 +109,20 @@ function saveAll() {
   saveSettings(); Store.set('track', track);
   saveProgress(); saveSessions();
 }
-function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function $(id) { return document.getElementById(id); }
-function view(html) { $('view').innerHTML = html; window.scrollTo(0, 0); }
+function view(html) {
+  $('view').innerHTML = html;
+  var m = $('main'); if (m) m.scrollTop = 0; // #main is the scroll container
+  // v4.1 audit: click-only rows must work from the keyboard too.
+  document.querySelectorAll('.clickable, .issue').forEach(function (el) {
+    if (el.tagName === 'BUTTON') return;
+    el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button');
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+    });
+  });
+}
 function trackName() { return track === 'ur' ? 'Urdu Typing (Phonetic)' : 'English Typing'; }
 function lessonsOf() { return track === 'ur' ? ContentData.UR_LESSONS : ContentData.EN_LESSONS; }
 function storiesOf() { return track === 'ur' ? ContentData.UR_STORIES : ContentData.EN_STORIES; }
@@ -105,13 +146,15 @@ function refreshNav() {
   var ncl = $('navClerk'); if (ncl) ncl.classList.toggle('disabled', track !== 'en');
   document.querySelectorAll('.nav-btn').forEach(function (b) {
     b.classList.toggle('active', b.getAttribute('data-nav') === currentScreen);
+    b.disabled = b.classList.contains('disabled'); // real disabled, not just CSS
   });
 }
 function go(screen) {
+  if (!track && ['dashboard','lessons','stories','freewrite','speedtest','modes','endless','clerk','chart','stats'].indexOf(screen) >= 0) screen = 'home';
   currentScreen = screen;
   setPageTitle(PAGE_TITLES[screen] || 'NUMI TYPE');
-  if (S && screen !== 'typing') stopTimer();
-  if (screen !== 'typing') document.body.classList.remove('focus-mode'); // v4.0 full focus ends with the session
+  if (S && screen !== 'typing') { persistTypedNow(); stopTimer(); }
+  if (screen !== 'typing') { document.body.classList.remove('focus-mode'); document.body.classList.remove('zen'); }
   refreshNav();
   if (screen === 'home') renderHome();
   else if (screen === 'help') renderHelp();
@@ -179,14 +222,14 @@ function renderHome() {
   if (api2) {
     document.querySelectorAll('[data-prof]').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (api2.setActiveProfile(b.getAttribute('data-prof'))) { api2.flush(); location.reload(); }
+        if (api2.setActiveProfile(b.getAttribute('data-prof'))) { window._numiNoPersist = true; api2.flush(); location.reload(); }
       });
     });
     $('btnProfNew').addEventListener('click', function () {
       var name = $('profName').value.trim();
       if (!name) { $('profName').focus(); return; }
       var id = api2.addProfile(name);
-      api2.setActiveProfile(id); api2.flush(); location.reload();
+      api2.setActiveProfile(id); window._numiNoPersist = true; api2.flush(); location.reload();
     });
     $('btnProfRename').addEventListener('click', function () {
       var name = $('profName').value.trim();
@@ -197,7 +240,7 @@ function renderHome() {
       var reg2 = api2.profiles();
       if (reg2.list.length <= 1) return;
       showConfirm('Delete this profile?', 'The current profile and ALL its progress and history will be permanently deleted. This cannot be undone.', 'Delete Profile', function () {
-        api2.removeProfile(reg2.active); api2.flush(); location.reload();
+        api2.removeProfile(reg2.active); window._numiNoPersist = true; api2.flush(); location.reload();
       });
     });
   }
@@ -319,14 +362,14 @@ function renderLessons() {
 function startLesson(id) {
   var l = lessonsOf().filter(function (x) { return x.id === id; })[0];
   if (!l) return;
-  var saved = progress[track].lessons[id] && progress[track].lessons[id].typed;
-  startTyping({ kind: 'lesson', id: id, title: l.title, target: l.text, savedTyped: saved || '' });
+  var lp = progress[track].lessons[id] || {};
+  startTyping({ kind: 'lesson', id: id, title: l.title, target: l.text, savedTyped: lp.typed || '', savedSecs: lp.secs || 0 });
 }
 function startParagraph(id) {
   var p = paragraphsOf().filter(function (x) { return x.id === id; })[0];
   if (!p) return;
-  var saved = progress[track].paragraphs[id] && progress[track].paragraphs[id].typed;
-  startTyping({ kind: 'paragraph', id: id, title: p.title, target: p.text, savedTyped: saved || '' });
+  var pp2 = progress[track].paragraphs[id] || {};
+  startTyping({ kind: 'paragraph', id: id, title: p.title, target: p.text, savedTyped: pp2.typed || '', savedSecs: pp2.secs || 0 });
 }
 
 /* ---------------- stories ---------------- */
@@ -364,8 +407,8 @@ function startChapter(storyId, idx) {
   var s = storiesOf().filter(function (x) { return x.id === storyId; })[0];
   if (!s) return;
   var sp = progress[track].stories[storyId];
-  var saved = sp && sp.chapters && sp.chapters[idx] && sp.chapters[idx].typed;
-  startTyping({ kind: 'story', id: storyId + ':' + idx, storyId: storyId, chapter: idx, title: s.title + ' — ' + s.chapters[idx].title, target: s.chapters[idx].text, savedTyped: saved || '' });
+  var chp = (sp && sp.chapters && sp.chapters[idx]) || {};
+  startTyping({ kind: 'story', id: storyId + ':' + idx, storyId: storyId, chapter: idx, title: s.title + ' — ' + s.chapters[idx].title, target: s.chapters[idx].text, savedTyped: chp.typed || '', savedSecs: chp.secs || 0 });
 }
 
 /* ---------------- typing engine (2-part screen) ---------------- */
@@ -387,12 +430,13 @@ function segmentTyped(str) {
 }
 
 function startTyping(opts) {
+  if (S && !S.finished) persistTypedNow(); // never lose a debounced save on switch
   var target = track === 'ur' ? PhoneticUrdu.normalize(opts.target) : TypingEngine.normalizeForTyping(opts.target, 'en');
   S = {
     track: track, kind: opts.kind, id: opts.id, title: opts.title,
     storyId: opts.storyId, chapter: opts.chapter, bookId: opts.bookId, page: opts.page,
     target: target, units: segmentTyped(opts.savedTyped || ''),
-    startedAt: null, elapsedBase: 0, paused: false, finished: false,
+    startedAt: null, elapsedBase: opts.savedTyped ? (opts.savedSecs || 0) : 0, paused: false, finished: false,
     timeLimit: opts.timeLimit || 0, lastKey: null
   };
   S._typed = S.units.join(''); // v1.3.1: cached typed string (no join per keystroke)
@@ -404,6 +448,9 @@ function startTyping(opts) {
   S.onTick = opts.onTick || null;
   S.race = opts.race || null;
   S.clerkExam = opts.clerkExam || null; // v3.1: { docId, docTitle, minutes } on exam sessions
+  S.testBar = !!opts.testBar; // v4.1 Monkeytype mode bar on the test screen
+  S._opts = opts; // v4.1: Retry replays the exact session (mode, race, ghost…)
+  S.origin = currentScreen === 'typing' ? (S.origin || 'dashboard') : currentScreen;
   S.bannerHtml = opts.bannerHtml || '';
   currentScreen = 'typing'; refreshNav();
   document.body.classList.add('focus-mode'); // v4.0 full focus: chrome hides while typing
@@ -411,7 +458,10 @@ function startTyping(opts) {
   var rtl = track === 'ur';
   view(
     '<h1>' + esc(S.title) + '</h1>' +
-    '<div class="livebar">' +
+    (opts.testBar ? '<div id="testBarSlot"></div>' : '') +
+    // v4.1: sticky HUD — WPM/accuracy/time stay fixed at the top while
+    // the text scrolls underneath (user report: HUD hid when typing down).
+    '<div class="hud-sticky"><div class="livebar">' +
       '<div class="stat-chip wpm-chip"><div class="v" id="tWpm">0</div><div class="k"><span class="live-dot"></span>WPM — Live</div></div>' +
       '<div class="stat-chip"><div class="v" id="tAcc">100%</div><div class="k">Accuracy</div></div>' +
       '<div class="stat-chip"><div class="v" id="tErr">0</div><div class="k">Errors</div></div>' +
@@ -419,7 +469,7 @@ function startTyping(opts) {
       '<div class="stat-chip"><div class="v" id="tProg">0%</div><div class="k">Progress</div></div>' +
       (S.timeLimit ? '<div class="stat-chip"><div class="v" id="tLeft">' + S.timeLimit + 's</div><div class="k">Time Left</div></div>' : '') +
     '</div>' +
-    '<div class="progress-wrap typing-progress"><div class="progress-fill" id="tBar" style="width:0%"></div></div>' +
+    '<div class="progress-wrap typing-progress"><div class="progress-fill" id="tBar" style="width:0%"></div></div></div>' +
     '<div id="capsWarn" class="caps-warn hidden"></div>' +
     (S.bannerHtml ? '<div id="sessionBanner">' + S.bannerHtml + '</div>' : '') +
     '<div class="panel ref-panel"><div class="panel-title">Text to type</div><div class="type-text ' + (rtl ? 'urdu-text' : '') + '" id="refText" ' + (rtl ? 'dir="rtl"' : '') + '></div><div id="glideCaret" class="glide-caret"></div><div id="ghostCaret" class="ghost-caret"></div></div>' +
@@ -429,21 +479,17 @@ function startTyping(opts) {
   );
   renderKb();
   buildKbMap();
+  if (opts.testBar) renderTestBar();
   renderTyping();
   $('btnPause').addEventListener('click', togglePause);
   $('btnFocus').addEventListener('click', function () { document.body.classList.add('focus-mode'); focusCapture(); });
-  $('btnRestart').addEventListener('click', function () {
-    S.units = []; S._typed = '';
-    if (S.kind === 'endless' && S.endless) { S.keyLog = S.endless.combinedLog; S.elapsedBase = S.endless.secondsBase; }
-    else { S.keyLog = []; S.elapsedBase = 0; }
-    S.startedAt = null; S.paused = false; $('btnPause').textContent = 'Pause';
-    persistTypedNow(); renderTyping();
-  });
+  $('btnRestart').addEventListener('click', function () { restartSession(); });
   $('btnFinish').addEventListener('click', function () {
     if (S && S.kind === 'endless') S._endlessEndRequested = true; // v3.0: the button ENDS an endless session
     finishTyping();
   });
   if (S.kind === 'endless') $('btnFinish').textContent = 'End Session';
+  if (S.kind === 'clerk-exam') { $('btnPause').style.display = 'none'; $('btnFinish').textContent = 'End Exam Early (practice)'; }
   document.querySelectorAll('.panel').forEach(function (p) { p.addEventListener('click', focusCapture); });
   focusCapture();
   // v2.0: a webfont (JetBrains Mono / Nastaliq) finishing after first paint
@@ -451,6 +497,26 @@ function startTyping(opts) {
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
     document.fonts.ready.then(function () { if (S && !S.finished && currentScreen === 'typing') queueCaretMove(); });
   }
+}
+function restartSession() {
+  if (!S) return;
+  S.units = []; S._typed = ''; S.died = false; S._curWord = null; S._lastCaretTop = null;
+  if (S.kind === 'endless' && S.endless) {
+    S.endless.combinedLog.length = S.endless.logAtParaStart || 0; // drop this paragraph's keys
+    S.keyLog = S.endless.combinedLog;
+    S.elapsedBase = elapsedSec(); // session clock keeps running across restart
+    S.endless.secondsBase = S.elapsedBase;
+  } else { S.keyLog = []; S.elapsedBase = 0; }
+  S.startedAt = null; S._everStarted = false; S.paused = false;
+  var pb = $('btnPause'); if (pb) pb.textContent = 'Pause';
+  if (S.race) { // cars back to the start line immediately
+    S.race.aiProg = [0, 0, 0]; S.race.place = 0;
+    ['raceYou', 'raceAi0', 'raceAi1', 'raceAi2'].forEach(function (id) { var c = $(id); if (c) c.style.left = '0%'; });
+    ['raceYouPct', 'raceAiPct0', 'raceAiPct1', 'raceAiPct2'].forEach(function (id) { var c = $(id); if (c) c.textContent = '0%'; });
+    var rp = $('racePos'); if (rp) rp.textContent = 'Position: 4th of 4';
+  }
+  S._ghostIdx = -1; positionGhostCaret(true);
+  persistTypedNow(); renderTyping(); focusCapture();
 }
 function focusCapture() { var c = $('capture'); if (c) { c.focus({ preventScroll: true }); } }
 function typedStr() { return S ? (S._typed != null ? S._typed : S.units.join('')) : ''; }
@@ -461,9 +527,13 @@ function elapsedSec() {
 }
 function stopTimer() { if (S) { S.elapsedBase = elapsedSec(); S.startedAt = null; } }
 function togglePause() {
+  if (S && S.kind === 'clerk-exam') return; // exam clock never pauses
   if (!S || S.finished) return;
-  if (S.paused) { S.paused = false; S.startedAt = performance.now() / 1000; $('btnPause').textContent = 'Pause'; focusCapture(); }
-  else { stopTimer(); S.paused = true; persistTypedNow(); $('btnPause').textContent = 'Resume'; }
+  if (S.paused) {
+    S.paused = false;
+    if (S._everStarted) S.startedAt = performance.now() / 1000; // clock starts on first key, not on Resume
+    $('btnPause').textContent = 'Pause'; focusCapture();
+  } else { stopTimer(); S.paused = true; persistTypedNow(); $('btnPause').textContent = 'Resume'; focusCapture(); }
 }
 setInterval(function () {
   if (!S || S.finished || S.paused || currentScreen !== 'typing') return;
@@ -567,10 +637,10 @@ function renderTyping() {
 function refSpanClass(i, typed) {
   return TypingEngine.charMark(S.target, typed, i);
 }
-function paintWord(start, end, typed, bad) {
+function paintWord(start, end, typed, bad, cur) {
   for (var i = start; i < end; i++) {
     var sp = S._refSpans[i]; if (!sp) continue;
-    sp.className = 'ch ' + refSpanClass(i, typed) + (bad ? ' wbad' : '');
+    sp.className = 'ch ' + refSpanClass(i, typed) + (bad ? ' wbad' : '') + (cur ? ' curword' : '');
   }
 }
 function updateWordTint(typed) {
@@ -581,7 +651,13 @@ function updateWordTint(typed) {
   while (curStart > 0 && target[curStart - 1] !== ' ') curStart--;
   var curEnd = curStart;
   while (curEnd < target.length && target[curEnd] !== ' ') curEnd++;
-  paintWord(curStart, Math.min(curEnd, Math.max(typed.length, curStart)), typed, false);
+  // v4.1 Monkeytype current-word highlight: clear the previous word's
+  // highlight, then paint the whole current word (typed + untyped part).
+  if (S._curWord && (S._curWord[0] !== curStart || S._curWord[1] !== curEnd)) {
+    paintWord(S._curWord[0], S._curWord[1], typed, TypingEngine.wordHasError(target, typed, S._curWord[0], S._curWord[1]) && typed.length > S._curWord[1], false);
+  }
+  S._curWord = [curStart, curEnd];
+  paintWord(curStart, curEnd, typed, false, true);
   // judge the most recently completed word (ends at the last typed space,
   // or at the end of the text when everything is typed)
   var sp = typed.length - 1;
@@ -617,7 +693,7 @@ function updateLiveBar() {
     var typedLen = typedStr().length, secs = Math.max(1, elapsedSec());
     st = { wpm: Math.round((S._correct / 5) / (secs / 60)), accuracy: typedLen ? Math.round((S._correct / typedLen) * 1000) / 10 : 100, errors: S._errors || 0, progress: S.target.length ? Math.round((typedLen / S.target.length) * 1000) / 10 : 0 };
   } else {
-    st = TypingEngine.computeStats(S.target, typedStr(), Math.max(1, elapsedSec()));
+    st = TypingEngine.computeStats(S.target, typedStr(), Math.max(1, elapsedSec()), S.keyLog);
   }
   if ($('tWpm')) { $('tWpm').textContent = st.wpm; $('tAcc').textContent = st.accuracy + '%'; $('tErr').textContent = st.errors; $('tProg').textContent = Math.floor(st.progress) + '%'; $('tBar').style.width = st.progress + '%'; }
   var s = Math.floor(elapsedSec());
@@ -640,9 +716,10 @@ function updateCapsWarn(e) {
     warn.classList.toggle('caps-strong', S && S.track === 'ur');
   }
 }
-window.addEventListener('beforeunload', function () { persistTypedNow(); });
+window.addEventListener('beforeunload', function () { if (!window._numiNoPersist) persistTypedNow(); });
 document.addEventListener('keyup', function (e) {
-  if (S && currentScreen === 'typing') updateCapsWarn(e);
+  if (e.key === 'Tab') window._tabHeld = false;
+  if (S && currentScreen === 'typing') { updateCapsWarn(e); clearKbActive(); }
 });
 
 document.addEventListener('keydown', function (e) {
@@ -660,7 +737,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key.length !== 1) return; // Shift, CapsLock, arrows… do nothing
   e.preventDefault();
   if (settings.zen) document.body.classList.add('zen'); // v2.0 Zen: chrome fades while typing
-  if (!S.startedAt) S.startedAt = performance.now() / 1000;
+  if (!S.startedAt) { S.startedAt = performance.now() / 1000; S._everStarted = true; }
   var unit;
   if (S.track === 'ur') {
     unit = PhoneticUrdu.convert(e.key);
@@ -712,11 +789,12 @@ function persistTypedNow() {
   if (!tp.paragraphs) tp.paragraphs = {};
   var typed = typedStr();
   // v1.2 (AUDIT P1-4): persist ONLY the small progress key that changed.
-  if (S.kind === 'lesson') { var l = progress[S.track].lessons[S.id] || {}; l.typed = typed; progress[S.track].lessons[S.id] = l; saveProgress(); }
-  else if (S.kind === 'paragraph') { var p = progress[S.track].paragraphs[S.id] || {}; p.typed = typed; progress[S.track].paragraphs[S.id] = p; saveProgress(); }
+  var secs = Math.round(elapsedSec() * 10) / 10;
+  if (S.kind === 'lesson') { var l = progress[S.track].lessons[S.id] || {}; l.typed = typed; l.secs = secs; progress[S.track].lessons[S.id] = l; saveProgress(); }
+  else if (S.kind === 'paragraph') { var p = progress[S.track].paragraphs[S.id] || {}; p.typed = typed; p.secs = secs; progress[S.track].paragraphs[S.id] = p; saveProgress(); }
   else if (S.kind === 'story') {
     var sp = progress[S.track].stories[S.storyId] || { chapters: {} };
-    sp.chapters = sp.chapters || {}; sp.chapters[S.chapter] = sp.chapters[S.chapter] || {}; sp.chapters[S.chapter].typed = typed;
+    sp.chapters = sp.chapters || {}; sp.chapters[S.chapter] = sp.chapters[S.chapter] || {}; sp.chapters[S.chapter].typed = typed; sp.chapters[S.chapter].secs = secs;
     progress[S.track].stories[S.storyId] = sp; saveProgress();
   }
   // speedtest / drill: nothing to resume, nothing to persist per keystroke.
@@ -737,6 +815,22 @@ function caretTargets() {
 }
 function queueCaretMove() {
   var tg = caretTargets(); if (!tg) return;
+  // v4.1: keep the caret on screen — when typing moves to a line below
+  // the visible area, scroll #main so the line sits under the sticky HUD.
+  if (!tg.hide && S && S._refSpans && S.target.length) {
+    var spEl = S._refSpans[Math.min(typedStr().length, S.target.length - 1)];
+    if (spEl) { // check every keystroke: manual scroll-away also recovers
+      S._lastCaretTop = spEl.offsetTop;
+      var main = $('main'), hud = document.querySelector('.hud-sticky');
+      if (main && spEl.getBoundingClientRect) {
+        var r = spEl.getBoundingClientRect(), mr = main.getBoundingClientRect();
+        var hudH = hud ? hud.getBoundingClientRect().height : 0;
+        if (r.bottom > mr.bottom - 90 || r.top < mr.top + hudH + 8) {
+          main.scrollTop += (r.top - mr.top) - hudH - 90;
+        }
+      }
+    }
+  }
   if (tg.hide) { tg.el.style.opacity = '0'; _caretState = null; return; }
   tg.el.style.opacity = '1';
   if (!_caretState) {
@@ -803,17 +897,14 @@ document.addEventListener('keydown', function (e) {
     if (document.body.classList.contains('focus-mode')) { e.preventDefault(); document.body.classList.remove('focus-mode'); }
     return;
   }
+  if (e.key === 'Escape') document.body.classList.remove('zen');
   var restart = (e.key === 'Enter' && e.shiftKey === false && window._tabHeld);
-  if (e.key === 'Tab') { window._tabHeld = true; setTimeout(function () { window._tabHeld = false; }, 400); if (currentScreen === 'typing') e.preventDefault(); return; }
-  if (restart) {
-    e.preventDefault();
-    S.units = []; S._typed = '';
-    if (S.kind === 'endless' && S.endless) { S.keyLog = S.endless.combinedLog; S.elapsedBase = S.endless.secondsBase; }
-    else { S.keyLog = []; S.elapsedBase = 0; }
-    S.startedAt = null; S.paused = false;
-    var pb = $('btnPause'); if (pb) pb.textContent = 'Pause';
-    persistTypedNow(); renderTyping(); focusCapture();
+  if (e.key === 'Tab') {
+    window._tabHeld = true;
+    if (document.body.classList.contains('focus-mode')) e.preventDefault();
+    return;
   }
+  if (restart) { e.preventDefault(); restartSession(); }
 });
 
 /* ---------------- on-screen keyboards ---------------- */
@@ -875,12 +966,23 @@ function buildKbMap() {
   if (!wrap) return;
   wrap.querySelectorAll('.key').forEach(function (el) { KB_MAP[el.getAttribute('data-key')] = el; });
 }
+var KB_SYMBOL_BASE = { '!':'1','@':'2','#':'3','$':'4','%':'5','^':'6','&':'7','*':'8','(':'9',')':'0','_':'-','+':'=','{':'[','}':']','|':'\\',':':';','"':"'",'<':',','>':'.','?':'/','~':'`' };
+function kbBaseKey(ch) {
+  if (!ch) return null;
+  var k = ch.toLowerCase();
+  return KB_SYMBOL_BASE[ch] || k;
+}
+function clearKbActive() {
+  if (KB_MAP && KB_PREV.active && KB_MAP[KB_PREV.active]) KB_MAP[KB_PREV.active].classList.remove('active');
+  KB_PREV.active = null;
+  if (S) S.lastKey = null;
+}
 function updateKb() {
   var wrap = $('kbWrap'); if (!wrap || !S) return;
   var nextChar = S.target[typedStr().length];
   var nextKey = null;
-  if (nextChar) nextKey = S.track === 'ur' ? PhoneticUrdu.keyForChar(nextChar) : (nextChar === ' ' ? ' ' : nextChar.toLowerCase());
-  var activeKey = S.lastKey ? S.lastKey.toLowerCase() : null;
+  if (nextChar) nextKey = S.track === 'ur' ? PhoneticUrdu.keyForChar(nextChar) : (nextChar === ' ' ? ' ' : kbBaseKey(nextChar));
+  var activeKey = S.lastKey ? kbBaseKey(S.lastKey) : null;
   if (!KB_MAP) { // fallback for any keyboard not built by renderKb
     wrap.querySelectorAll('.key').forEach(function (el) {
       var k = el.getAttribute('data-key');
@@ -916,7 +1018,7 @@ function finishTyping() {
   persistTypedNow();
   stopTimer(); S.finished = true;
   var typed = typedStr();
-  var stats = TypingEngine.computeStats(S.target, typed, Math.max(1, elapsedSec()));
+  var stats = TypingEngine.computeStats(S.target, typed, Math.max(1, elapsedSec()), S.keyLog);
   // v1.2 pass gate (AUDIT P1-2): a session COUNTS (recorded in Stats and
   // history) only when >= 95% of the text was typed; it PASSES (best
   // recorded, next item unlocked, chapter/page done) only when it counts
@@ -934,9 +1036,20 @@ function finishTyping() {
     S.race.aiProg.forEach(function (p) { if (p > myProg) ahead++; });
     S.race.place = ahead + 1;
   }
-  var gate = (S.kind === 'speedtest' || S.kind === 'clerk-exam')
-    ? { counted: true, passed: true }
-    : TypingEngine.passGate(stats.typedChars, S.target.length, stats.accuracy);
+  var gate;
+  if (S.kind === 'speedtest' || S.kind === 'clerk-exam') {
+    // Timed tests count once real typing happened; untimed modes
+    // (words/paragraph/letters/custom) must be (nearly) finished.
+    var countedTest = S.timeLimit ? stats.typedChars >= 10 : stats.progress >= 95;
+    if (S.kind === 'clerk-exam') {
+      // Exam verdict only after the full exam time (or full text typed);
+      // finishing early is practice, never a PASS.
+      countedTest = stats.typedChars >= 10 && (elapsedSec() >= S.timeLimit - 2 || stats.progress >= 99);
+    }
+    gate = { counted: countedTest, passed: countedTest };
+  } else {
+    gate = TypingEngine.passGate(stats.typedChars, S.target.length, stats.accuracy);
+  }
   lastResult = { session: S, stats: stats, gate: gate, analytics: analytics };
   if (gate.counted) {
     var rec = { date: Date.now(), kind: S.kind, title: S.title, wpm: stats.wpm, accuracy: stats.accuracy, errors: stats.errors, seconds: stats.seconds, correctChars: stats.correctChars, wrongKeys: stats.wrongKeys };
@@ -962,6 +1075,10 @@ function finishTyping() {
       if (earned > (l.stars || 0)) l.stars = earned;
     }
     progress[S.track].lessons[S.id] = l; saveProgress();
+  } else if (S.kind === 'paragraph') {
+    var pp = progress[S.track].paragraphs[S.id] || {};
+    if (gate.passed) { pp.best = Math.max(pp.best || 0, stats.accuracy); pp.typed = ''; }
+    progress[S.track].paragraphs[S.id] = pp; saveProgress();
   } else if (S.kind === 'story') {
     var sp = progress[S.track].stories[S.storyId] || { chapters: {} }; sp.chapters = sp.chapters || {};
     var cp = sp.chapters[S.chapter] || {};
@@ -1024,7 +1141,7 @@ function nextItemFor(s) {
   return null;
 }
 function showResult(stats, gate) {
-  document.body.classList.remove('focus-mode'); // v4.0: finishing restores the chrome
+  document.body.classList.remove('focus-mode'); document.body.classList.remove('zen');
   var wrongKeysHtml = stats.topWrongKeys.length
     ? stats.topWrongKeys.map(function (w) { return '<span class="pill">' + esc(w.key === ' ' ? 'Space' : w.key) + ' × ' + w.count + '</span>'; }).join(' ')
     : 'None — perfect keys!';
@@ -1110,8 +1227,12 @@ function showResult(stats, gate) {
         '<button class="btn gradient" id="btnBigramDrill">Practise These Letter Pairs</button>' : '');
   }
   var heroHtml = '';
-  if (S.kind === 'speedtest') {
-    heroHtml = '<div class="mt-hero"><div class="mt-wpm">' + stats.wpm + '<span> WPM</span></div><div class="mt-acc">' + stats.accuracy + '%<span> accuracy</span></div></div>';
+  if (S.kind === 'speedtest' || S.clerkExam) {
+    // v4.1 Monkeytype result hero: WPM, accuracy, consistency up top.
+    var cons = an ? an.consistency : null;
+    heroHtml = '<div class="mt-hero"><div class="mt-wpm">' + stats.wpm + '<span> WPM</span></div>' +
+      '<div class="mt-acc">' + stats.accuracy + '%<span> accuracy</span></div>' +
+      (cons != null ? '<div class="mt-acc">' + cons + '%<span> consistency</span></div>' : '') + '</div>';
   }
   $('resultBody').innerHTML =
     heroHtml + statusHtml + outcomeHtml + analyticsHtml +
@@ -1134,6 +1255,9 @@ function showResult(stats, gate) {
     lastResult.next = next;
   }
   $('resultModal').classList.remove('hidden');
+  var bg = $('btnBigramDrill');
+  if (bg) bg.addEventListener('click', function () { $('resultModal').classList.add('hidden'); startSmartPractice(); });
+  focusModal('resultModal');
 }
 $('btnResultPrint').addEventListener('click', function () {
   if (!lastResult) return;
@@ -1168,6 +1292,9 @@ $('btnResultClose').addEventListener('click', function () {
   if (s.kind === 'story') go('stories');
   else if (s.kind === 'lesson' || s.kind === 'paragraph' || s.kind === 'drill') go('lessons');
   else if (s.kind === 'clerk' || s.kind === 'clerk-exam') go('clerk');
+  else if (s.kind === 'speedtest') go('speedtest');
+  else if (s.kind === 'endless') go('endless');
+  else if (s.origin && s.origin !== 'typing') go(s.origin);
   else go('dashboard');
 });
 $('btnResultRetry').addEventListener('click', function () {
@@ -1175,11 +1302,10 @@ $('btnResultRetry').addEventListener('click', function () {
   if (!lastResult) return;
   var s = lastResult.session;
   if (s.kind === 'endless') { startEndless(endlessCtx ? endlessCtx.cat : 'all'); return; }
+  if (s._opts) { var o = Object.assign({}, s._opts); o.savedTyped = ''; startTyping(o); return; }
   startTyping({ kind: s.kind, id: s.id, storyId: s.storyId, chapter: s.chapter, bookId: s.bookId, page: s.page, title: s.title, target: s.target, savedTyped: '', timeLimit: s.timeLimit, clerkExam: s.clerkExam });
 });
-var bgBtn = $('btnBigramDrill');
-  if (bgBtn) bgBtn.addEventListener('click', function () { $('resultModal').classList.add('hidden'); startSmartPractice(); });
-  $('btnResultDrill').addEventListener('click', function () {
+$('btnResultDrill').addEventListener('click', function () {
   $('resultModal').classList.add('hidden');
   if (!lastResult) return;
   var drill = buildDrill(lastResult.stats, lastResult.session.track);
@@ -1211,7 +1337,7 @@ var fwCounted = {}; // per-visit dedupe so one issue is not counted 100 times
 function recordFwIssues() {
   var changed = false;
   fwIssues.forEach(function (it) {
-    var sig = it.rule + '|' + it.text + '|' + it.start;
+    var sig = it.rule + '|' + it.text;
     if (fwCounted[sig]) return;
     fwCounted[sig] = true;
     fwHistory[it.rule] = (fwHistory[it.rule] || 0) + 1;
@@ -1246,15 +1372,15 @@ function renderFreeWrite() {
   ta.value = Store.get('freewrite_text', '');
   ta.addEventListener('input', function () {
     Store.set('freewrite_text', ta.value);
-    clearTimeout(fwTimer); fwTimer = setTimeout(runGrammar, 250);
+    clearTimeout(fwTimer); fwTimer = setTimeout(function () { runGrammar(true); }, 250);
   });
   renderFwHistory();
-  runGrammar();
+  runGrammar(false); // opening the page must not recount old mistakes
 }
-function runGrammar() {
+function runGrammar(fromInput) {
   var ta = $('fwText'); if (!ta) return;
   fwIssues = GrammarCoach.check(ta.value);
-  recordFwIssues();
+  if (fromInput) recordFwIssues();
   fwSelected = -1;
   $('fwScore').textContent = GrammarCoach.score(ta.value, fwIssues);
   $('fwCount').textContent = fwIssues.length + (fwIssues.length === 1 ? ' issue' : ' issues');
@@ -1276,7 +1402,8 @@ function selectIssue(i) {
   $('btnFix').addEventListener('click', function () {
     ta.value = GrammarCoach.applyFix(ta.value, it);
     Store.set('freewrite_text', ta.value);
-    runGrammar();
+    runGrammar(false);
+    ta.focus(); ta.setSelectionRange(it.start, it.start);
   });
 }
 
@@ -1289,104 +1416,138 @@ function startTimedTest(secs) {
   while (target.length < secs * 25) target += ' ' + base;
   startTyping({ kind: 'speedtest', id: 'speedtest', title: label + ' Speed Test — ' + (secs >= 60 ? (secs / 60) + ' min' : secs + ' sec'), target: target, savedTyped: '', timeLimit: secs });
 }
-/* ---------------- v4.0 Monkeytype-style test system ----------------
- * Quick-settings bar (no page reload): Mode Time|Words, preset chips
- * plus a custom value, Punctuation and Numbers toggles, and a Custom
- * Text box. Settings persist per profile in the 'testcfg' store key.
- * English generation uses TypingEngine.generateWords over the common
- * word pool; the Urdu track generates from its own word pool (Latin
- * punctuation/numbers toggles do not apply there). */
-var testCfg = Object.assign({ mode: 'time', time: 30, words: 25, punctuation: false, numbers: false, customText: '' }, Store.get('testcfg', {}));
+/* ---------------- v4.1 Monkeytype-style test system ----------------
+ * Mode bar (like Monkeytype): Time | Words | Paragraph | Letters |
+ * Custom | Junior Clerk, preset chips + custom value, Punctuation and
+ * Numbers toggles. The same bar sits on the typing screen itself, so
+ * the mode can be changed mid-test without going back. Settings
+ * persist per profile in the 'testcfg' store key. Text building is
+ * TypingEngine.buildTestText (pure, tested). */
+var TEST_MODES = [
+  { id: 'time', label: 'Time' }, { id: 'words', label: 'Words' },
+  { id: 'paragraph', label: 'Paragraph' }, { id: 'letters', label: 'Letters' },
+  { id: 'custom', label: 'Custom' }, { id: 'clerk', label: 'Junior Clerk' }
+];
+var testCfg = Object.assign(
+  { mode: 'time', time: 30, words: 25, paragraphs: 1, letters: 25, punctuation: false, numbers: false, customText: '', clerkMinutes: 5 },
+  Store.get('testcfg', {}));
+if (!TEST_MODES.some(function (m) { return m.id === testCfg.mode; })) testCfg.mode = 'time';
 function saveTestCfg() { Store.set('testcfg', testCfg); }
+function testValues() {
+  if (testCfg.mode === 'time') return { vals: [15, 30, 60, 120], cur: testCfg.time, suffix: 's', key: 'time', max: 3600 };
+  if (testCfg.mode === 'words') return { vals: [10, 25, 50, 100], cur: testCfg.words, suffix: '', key: 'words', max: 10000 };
+  if (testCfg.mode === 'paragraph') return { vals: [1, 2, 3, 5], cur: testCfg.paragraphs, suffix: '', key: 'paragraphs', max: 10 };
+  if (testCfg.mode === 'letters') return { vals: [10, 25, 50, 100], cur: testCfg.letters, suffix: '', key: 'letters', max: 500 };
+  if (testCfg.mode === 'clerk') return { vals: [5, 10], cur: testCfg.clerkMinutes, suffix: ' min', key: 'clerkMinutes', max: 10 };
+  return null; // custom: no chips
+}
+function testBarHtml() {
+  var isUr = track === 'ur';
+  var modes = TEST_MODES.filter(function (m) { return m.id !== 'clerk' || !isUr; }).map(function (m) {
+    return '<button class="qt-btn' + (testCfg.mode === m.id ? ' on' : '') + '" data-qt-mode="' + m.id + '">' + m.label + '</button>';
+  }).join('');
+  var tv = testValues();
+  var chips = tv ? tv.vals.map(function (v) {
+    return '<button class="qt-btn' + (tv.cur === v ? ' on' : '') + '" data-qt-val="' + v + '">' + v + tv.suffix + '</button>';
+  }).join('') + (testCfg.mode === 'clerk' ? '' :
+    '<input class="qt-custom" id="qtCustomVal" type="number" min="1" max="' + tv.max + '" placeholder="custom" value="' + (tv.vals.indexOf(tv.cur) < 0 ? tv.cur : '') + '">') : '';
+  var toggles = (testCfg.mode === 'time' || testCfg.mode === 'words')
+    ? '<div class="qt-group"><button class="qt-btn' + (testCfg.punctuation ? ' on' : '') + '" id="qtPunct"' + (isUr ? ' disabled title="English only"' : '') + '>Punctuation</button>' +
+      '<button class="qt-btn' + (testCfg.numbers ? ' on' : '') + '" id="qtNums"' + (isUr ? ' disabled title="English only"' : '') + '>Numbers</button></div>' : '';
+  return '<div class="qt-bar" id="qtBar">' +
+    '<div class="qt-group">' + modes + '</div>' +
+    (chips ? '<div class="qt-group" id="qtValues">' + chips + '</div>' : '') + toggles + '</div>';
+}
+function wireTestBar(onChange) {
+  document.querySelectorAll('[data-qt-mode]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      testCfg.mode = b.getAttribute('data-qt-mode'); saveTestCfg(); onChange();
+    });
+  });
+  document.querySelectorAll('[data-qt-val]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var tv = testValues(); if (!tv) return;
+      testCfg[tv.key] = parseInt(b.getAttribute('data-qt-val'), 10); saveTestCfg(); onChange();
+    });
+  });
+  var cv = $('qtCustomVal');
+  if (cv) cv.addEventListener('change', function () {
+    var tv = testValues(), v = parseInt(cv.value, 10);
+    if (tv && v > 0) { testCfg[tv.key] = Math.min(tv.max, v); saveTestCfg(); onChange(); }
+  });
+  var qp = $('qtPunct'); if (qp && !qp.disabled) qp.addEventListener('click', function () { testCfg.punctuation = !testCfg.punctuation; saveTestCfg(); onChange(); });
+  var qn = $('qtNums'); if (qn && !qn.disabled) qn.addEventListener('click', function () { testCfg.numbers = !testCfg.numbers; saveTestCfg(); onChange(); });
+}
+// Mode bar on the typing screen: changing anything restarts the test
+// in the new mode immediately, Monkeytype-style.
+function renderTestBar() {
+  var slot = $('testBarSlot'); if (!slot) return;
+  slot.innerHTML = testBarHtml();
+  wireTestBar(function () { startQuickTest(); });
+}
 function startQuickTest() {
-  var latin = track !== 'ur';
-  var custom = (testCfg.customText || '').trim();
-  var target, timeLimit = 0, title;
-  if (custom) {
-    if (testCfg.mode === 'time') {
-      timeLimit = testCfg.time;
-      target = custom;
-      while (target.length < timeLimit * 25) target += ' ' + custom;
-      title = 'Custom Text Test — ' + timeLimit + ' seconds';
-    } else {
-      target = custom;
-      title = 'Custom Text Test — ' + custom.split(/\s+/).length + ' words';
-    }
-  } else if (testCfg.mode === 'time') {
-    timeLimit = testCfg.time;
-    var need = Math.ceil((timeLimit * 25) / 6) + 12; // ~6 chars per word incl. space
-    target = TypingEngine.generateWords(wordPool(), need, { punctuation: latin && testCfg.punctuation, numbers: latin && testCfg.numbers });
-    title = 'Speed Test — ' + timeLimit + ' seconds';
-  } else {
-    target = TypingEngine.generateWords(wordPool(), testCfg.words, { punctuation: latin && testCfg.punctuation, numbers: latin && testCfg.numbers });
-    title = 'Speed Test — ' + testCfg.words + ' words';
+  if (testCfg.mode === 'clerk' && track === 'ur') { testCfg.mode = 'time'; saveTestCfg(); }
+  if (testCfg.mode === 'clerk') {
+    var docs = clerkDocs();
+    if (docs.length) { startClerkExam(docs[Math.floor(Math.random() * docs.length)].id, testCfg.clerkMinutes * 60); return; }
   }
-  startTyping({ kind: 'speedtest', id: 'speedtest', title: (track === 'ur' ? 'Urdu ' : '') + title, target: target, savedTyped: '', timeLimit: timeLimit });
+  var built = TypingEngine.buildTestText(testCfg, {
+    wordPool: wordPool(),
+    paragraphTexts: paragraphsOf().map(function (p) { return p.text; }),
+    letterPool: track === 'ur' ? 'ابپتٹثجچحخدڈذرڑزژسشصضطظعغفقکگلمنوہیے' : 'asdfjkl;qwertyuiopzxcvbnm',
+    latin: track !== 'ur'
+  });
+  startTyping({
+    kind: 'speedtest', id: 'speedtest', testBar: true,
+    title: (track === 'ur' ? 'Urdu ' : '') + 'Speed Test — ' + built.label,
+    target: built.target, savedTyped: '', timeLimit: built.timeLimit
+  });
 }
 function renderSpeedTest() {
   var isUr = track === 'ur';
-  var times = [15, 30, 60, 120], wordCounts = [10, 25, 50, 100];
-  function chips() {
-    var vals = testCfg.mode === 'time' ? times : wordCounts;
-    var cur = testCfg.mode === 'time' ? testCfg.time : testCfg.words;
-    return vals.map(function (v) {
-      return '<button class="qt-btn' + (cur === v ? ' on' : '') + '" data-qt-val="' + v + '">' + v + (testCfg.mode === 'time' ? 's' : '') + '</button>';
-    }).join('') +
-    '<input class="qt-custom" id="qtCustomVal" type="number" min="1" max="3600" placeholder="custom" value="' + (vals.indexOf(cur) < 0 ? cur : '') + '">';
-  }
+  if (isUr && testCfg.mode === 'clerk') { testCfg.mode = 'time'; saveTestCfg(); }
+  var clerkNote = testCfg.mode === 'clerk'
+    ? '<p class="sub">Junior Clerk exam: an official letter/document, ' + testCfg.clerkMinutes + ' minutes on the clock, PASS at <strong>30 net WPM</strong>. A random document is chosen; for a specific document use the Junior Clerk page.</p>' : '';
+  var customBox = testCfg.mode === 'custom'
+    ? '<label class="qt-custom-label">Your text — paste or type anything, then start' +
+      '<textarea class="paste" id="qtCustom" placeholder="Paste your own text here…">' + esc(testCfg.customText || '') + '</textarea></label>' : '';
   view('<h1>' + (isUr ? 'Urdu' : 'English') + ' Speed Test</h1>' +
-    '<p class="sub">Monkeytype style: pick a mode, set the length, toggle punctuation and numbers — the test rebuilds itself, no reload. Results are saved in your Statistics.</p>' +
-    '<div class="card qt-card">' +
-      '<div class="qt-bar">' +
-        '<div class="qt-group"><button class="qt-btn' + (testCfg.mode === 'time' ? ' on' : '') + '" id="qtModeTime">Time</button><button class="qt-btn' + (testCfg.mode === 'words' ? ' on' : '') + '" id="qtModeWords">Words</button></div>' +
-        '<div class="qt-group" id="qtValues">' + chips() + '</div>' +
-        '<div class="qt-group"><button class="qt-btn' + (testCfg.punctuation ? ' on' : '') + '" id="qtPunct"' + (isUr ? ' disabled title="English only"' : '') + '>Punctuation</button><button class="qt-btn' + (testCfg.numbers ? ' on' : '') + '" id="qtNums"' + (isUr ? ' disabled title="English only"' : '') + '>Numbers</button></div>' +
-      '</div>' +
-      (isUr ? '<p class="small-note">Punctuation and Numbers toggles apply to the English word pool; Urdu tests are generated from Urdu words.</p>' : '') +
-      '<label class="qt-custom-label">Custom text (optional — paste or type your own text and the test uses it instead)' +
-      '<textarea class="paste" id="qtCustom" placeholder="Paste your own text here…">' + esc(testCfg.customText || '') + '</textarea></label>' +
-      '<div class="rowflex mt"><button class="btn gradient" id="btnStartTest">Start Test</button>' +
+    '<p class="sub">Monkeytype style: pick a mode — Time, Words, Paragraph, Letters, your own Custom text' + (isUr ? '' : ', or the Junior Clerk exam') + '. The live WPM bar stays fixed at the top while you type. Results are saved in your Statistics.</p>' +
+    '<div class="card qt-card">' + testBarHtml() + clerkNote + customBox +
+      (isUr && (testCfg.mode === 'time' || testCfg.mode === 'words') ? '<p class="small-note">Punctuation and Numbers toggles apply to the English word pool; Urdu tests are generated from Urdu words.</p>' : '') +
+      '<div class="rowflex mt"><button class="btn gradient" id="btnStartTest">' + (testCfg.mode === 'clerk' ? 'Start Exam' : 'Start Test') + '</button>' +
       '<span class="small-note" id="qtSummary"></span></div>' +
     '</div>');
   function summary() {
     var el = $('qtSummary'); if (!el) return;
-    var custom = ($('qtCustom').value || '').trim();
-    el.textContent = custom
-      ? 'Custom text: ' + custom.split(/\s+/).length + ' word(s)' + (testCfg.mode === 'time' ? ', repeated to fill ' + testCfg.time + 's' : ', typed once to the end')
-      : (testCfg.mode === 'time' ? 'Time test: ' + testCfg.time + ' seconds' : 'Words test: ' + testCfg.words + ' words') +
-        (testCfg.punctuation ? ' • punctuation on' : '') + (testCfg.numbers ? ' • numbers on' : '');
+    var tv = testValues();
+    el.textContent = testCfg.mode === 'custom'
+      ? 'Custom text: ' + ((testCfg.customText || '').trim() ? testCfg.customText.trim().split(/\s+/).length + ' word(s)' : 'write your text above')
+      : testCfg.mode === 'clerk' ? 'Exam: ' + testCfg.clerkMinutes + ' minutes, PASS at 30 net WPM'
+      : TEST_MODES.filter(function (m) { return m.id === testCfg.mode; })[0].label + ': ' + tv.cur + tv.suffix +
+        (testCfg.punctuation && (testCfg.mode === 'time' || testCfg.mode === 'words') ? ' • punctuation on' : '') +
+        (testCfg.numbers && (testCfg.mode === 'time' || testCfg.mode === 'words') ? ' • numbers on' : '');
   }
-  function refreshBar() { $('qtValues').innerHTML = chips(); wireValues(); summary(); }
-  function wireValues() {
-    document.querySelectorAll('[data-qt-val]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var v = parseInt(b.getAttribute('data-qt-val'), 10);
-        if (testCfg.mode === 'time') testCfg.time = v; else testCfg.words = v;
-        saveTestCfg(); refreshBar();
-      });
-    });
-    var cv = $('qtCustomVal');
-    if (cv) cv.addEventListener('change', function () {
-      var v = parseInt(cv.value, 10);
-      if (v > 0) { if (testCfg.mode === 'time') testCfg.time = Math.min(3600, v); else testCfg.words = Math.min(10000, v); saveTestCfg(); refreshBar(); }
-    });
-  }
-  $('qtModeTime').addEventListener('click', function () { testCfg.mode = 'time'; saveTestCfg(); renderSpeedTest(); });
-  $('qtModeWords').addEventListener('click', function () { testCfg.mode = 'words'; saveTestCfg(); renderSpeedTest(); });
-  var qp = $('qtPunct'); if (qp && !qp.disabled) qp.addEventListener('click', function () { testCfg.punctuation = !testCfg.punctuation; saveTestCfg(); qp.classList.toggle('on', testCfg.punctuation); summary(); });
-  var qn = $('qtNums'); if (qn && !qn.disabled) qn.addEventListener('click', function () { testCfg.numbers = !testCfg.numbers; saveTestCfg(); qn.classList.toggle('on', testCfg.numbers); summary(); });
-  $('qtCustom').addEventListener('input', summary);
-  wireValues(); summary();
+  wireTestBar(function () {
+    var c = $('qtCustom'); if (c) testCfg.customText = c.value;
+    saveTestCfg(); renderSpeedTest();
+  });
+  var qc = $('qtCustom');
+  if (qc) qc.addEventListener('input', function () { testCfg.customText = qc.value; saveTestCfg(); summary(); });
+  summary();
   $('btnStartTest').addEventListener('click', function () {
-    testCfg.customText = $('qtCustom').value;
+    var c = $('qtCustom'); if (c) testCfg.customText = c.value;
+    if (testCfg.mode === 'custom' && !(testCfg.customText || '').trim()) {
+      $('qtSummary').textContent = 'Please write or paste your text first.';
+      if (c) c.focus();
+      return;
+    }
     var cv = $('qtCustomVal');
-    if (cv && cv.value) { var v = parseInt(cv.value, 10); if (v > 0) { if (testCfg.mode === 'time') testCfg.time = Math.min(3600, v); else testCfg.words = Math.min(10000, v); } }
+    if (cv && cv.value) { var tv = testValues(), v = parseInt(cv.value, 10); if (tv && v > 0) testCfg[tv.key] = Math.min(tv.max, v); }
     saveTestCfg();
     startQuickTest();
   });
 }
-
-
 /* ---------------- v3.1 Junior Clerk pack ----------------
  * Professional letters, official documents and clerk-test passages
  * (built-in bank: ContentData.EN_CLERK, English track only), typed in
@@ -1441,8 +1602,9 @@ function startClerkExam(docId, secs) {
   if (!d) return;
   var target = d.text;
   while (target.length < secs * 25) target += ' ' + d.text; // never run out of text, like the Speed Test
+  testCfg.mode = 'clerk'; testCfg.clerkMinutes = Math.round(secs / 60); saveTestCfg();
   startTyping({
-    kind: 'clerk-exam', id: d.id, title: 'Junior Clerk Exam — ' + d.title, target: target, savedTyped: '', timeLimit: secs,
+    kind: 'clerk-exam', id: d.id, testBar: true, title: 'Junior Clerk Exam — ' + d.title, target: target, savedTyped: '', timeLimit: secs,
     clerkExam: { docId: d.id, docTitle: d.title, minutes: Math.round(secs / 60) }
   });
 }
@@ -1511,6 +1673,8 @@ function launchEndlessItem() {
   S.endless = c;
   S.elapsedBase = c.secondsBase;
   S.keyLog = c.combinedLog;
+  c.logAtParaStart = c.combinedLog.length;
+  if (c.done.length) { S.startedAt = performance.now() / 1000; S._everStarted = true; } // clock keeps running between paragraphs
 }
 function advanceEndless() {
   var c = endlessCtx; if (!c || !S) return;
@@ -1552,7 +1716,7 @@ function finishEndlessSession() {
   showEndlessResult(agg, counted);
 }
 function showEndlessResult(agg, counted) {
-  document.body.classList.remove('focus-mode'); // v4.0: finishing restores the chrome
+  document.body.classList.remove('focus-mode'); document.body.classList.remove('zen');
   var statusHtml = counted
     ? '<div class="notice notice-success"><strong>Endless session saved.</strong>' +
       '<p class="small-note">You completed ' + endlessCtx.done.length + ' full paragraph(s) in one unbroken loop. This session is recorded in your Statistics.</p></div>'
@@ -1654,7 +1818,7 @@ function startSmartPractice() {
   }
   if (weak.keys.length) {
     var fakeStats = { topWrongKeys: weak.keys };
-    var drill = TypingEngine.buildDrill(track, fakeStats, ContentData);
+    var drill = buildDrill(fakeStats, track);
     startTyping({ kind: 'smart', id: 'smart', title: 'Smart Practice — your weak keys', target: drill, savedTyped: '' });
     return;
   }
@@ -1685,7 +1849,7 @@ function startRace() {
       var myCar = $('raceYou'), myPct = $('raceYouPct');
       if (myCar) { myCar.style.left = (mine * 94) + '%'; myPct.textContent = Math.round(mine * 100) + '%'; }
       S.race.ai.forEach(function (r, i) {
-        var chars = (r.wpm * 5 / 60) * el * (1 + 0.05 * Math.sin(el * 0.6 + r.phase * 2));
+        var chars = (r.wpm * 5 / 60) * (el + 0.08 * (1 - Math.cos(el * 0.6 + r.phase * 2))); // monotonic pace
         var p = Math.min(1, chars / S.target.length);
         S.race.aiProg[i] = p;
         var car = $('raceAi' + i), pct = $('raceAiPct' + i);
@@ -1732,6 +1896,7 @@ function startGhostRace(rec) {
   var t = targetForRef(rec.ref);
   if (!t) { go('modes'); return; }
   t.savedTyped = '';
+  t.kind = 'ghost'; // never overwrites saved lesson/story progress
   t.ghost = { pace: rec.pace, label: rec.title };
   t.bannerHtml = '<div class="card ghost-card"><strong>Ghost Race</strong> — <span class="small-note">The violet marker is the pace of your best run (' + rec.wpm + ' WPM). Stay ahead of it!</span></div>';
   startTyping(t);
@@ -1751,7 +1916,7 @@ function renderModes() {
       '<div class="card"><h2 style="margin-top:0">Word Sprint</h2><p class="sub">A fixed set of words — finish them as fast as you can.</p><div class="rowflex"><select class="sel" id="modeWords"><option value="10">10 words</option><option value="25" selected>25 words</option><option value="50">50 words</option><option value="100">100 words</option></select><button class="btn gradient" id="btnWordSprint">Start</button></div></div>' +
       '<div class="card"><h2 style="margin-top:0">Racing</h2><p class="sub">You against three AI cars. Correct typing moves your car!</p><button class="btn gradient" id="btnRace">Start Race</button></div>' +
       '<div class="card"><h2 style="margin-top:0">Sudden Death</h2><p class="sub">One wrong key ends the run instantly. How far can you get?</p><button class="btn gradient" id="btnSudden">Start</button></div>' +
-      '<div class="card"><h2 style="margin-top:0">Quote Mode</h2><p class="sub">Type a famous quote, word for word.</p><button class="btn gradient" id="btnQuote">Start</button></div>' +
+      (track === 'ur' ? '' : '<div class="card"><h2 style="margin-top:0">Quote Mode</h2><p class="sub">Type a famous quote, word for word.</p><button class="btn gradient" id="btnQuote">Start</button></div>') +
       (track === 'ur' ? '' : '<div class="card"><h2 style="margin-top:0">Code Mode</h2><p class="sub">Real code snippets with symbols and brackets.</p><div class="rowflex"><select class="sel" id="modeLang"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="cpp">C++</option><option value="html">HTML</option></select><button class="btn gradient" id="btnCode">Start</button></div></div>') +
       '<div class="card"><h2 style="margin-top:0">Smart Practice</h2><p class="sub">Built from YOUR mistakes — the letter pairs and keys you miss most.</p><button class="btn gradient" id="btnSmart">Build My Practice</button></div>' +
     '</div>' +
@@ -1761,7 +1926,7 @@ function renderModes() {
   $('btnWordSprint').addEventListener('click', function () { startWordSprint(parseInt($('modeWords').value, 10)); });
   $('btnRace').addEventListener('click', startRace);
   $('btnSudden').addEventListener('click', startSuddenDeath);
-  $('btnQuote').addEventListener('click', startQuoteMode);
+  var bq = $('btnQuote'); if (bq) bq.addEventListener('click', startQuoteMode);
   var bc = $('btnCode'); if (bc) bc.addEventListener('click', function () { startCodeMode($('modeLang').value); });
   $('btnSmart').addEventListener('click', startSmartPractice);
   document.querySelectorAll('[data-ghost]').forEach(function (row) {
@@ -1846,7 +2011,7 @@ function renderStats() {
  * sessions; nothing new is stored. */
 function fmtDur(sec) {
   sec = Math.round(sec || 0);
-  var h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
   return h > 0 ? h + 'h ' + m + 'm' : m + ' min';
 }
 function renderProfile() {
@@ -1904,19 +2069,17 @@ function renderAccount() {
     '<div class="card"><h2 style="margin-top:0">Sign in</h2>' +
     '<p class="sub">Signed in locally as <strong>' + esc(name) + '</strong> — no account needed. Cloud sign-in (email or Google) will let your progress follow you to another PC.</p>' +
     '<p class="small-note">' + esc(status) + '</p>' +
-    '<label>Email<br><input class="txtin" id="accEmail" type="email" placeholder="you@example.com"' + (configured ? '' : ' disabled') + '></label>' +
-    '<div class="rowflex mt"><button class="btn gradient" id="btnEmailLogin"' + (configured ? '' : ' disabled') + '>Sign in with Email</button>' +
-    '<button class="btn" id="btnGoogleLogin"' + (configured ? '' : ' disabled') + '>Sign in with Google</button></div>' +
-    (configured ? '' : '<p class="small-note">These buttons switch on when the app owner adds their own free cloud project keys in <code>src/cloud-config.js</code>. Nothing is sent anywhere until then.</p>') +
+    '<label>Email<br><input class="txtin" id="accEmail" type="email" placeholder="you@example.com" disabled></label>' +
+    '<div class="rowflex mt"><button class="btn gradient" id="btnEmailLogin" disabled>Sign in with Email</button>' +
+    '<button class="btn" id="btnGoogleLogin" disabled>Sign in with Google</button></div>' +
+    '<p class="small-note">Sign-in is not wired up yet — it needs the app owner\'s own free cloud project first. Everything works offline on this PC; nothing is sent anywhere.</p>' +
     '</div>' +
     '<div class="card"><h2 style="margin-top:0">Cloud sync</h2>' +
     '<p class="sub">Local storage on this PC is always the source of truth. Cloud sync, when set up, only mirrors it.</p>' +
     '<label><input type="checkbox" id="accCloudSync"' + (settings.cloudSync && configured ? ' checked' : '') + (configured ? '' : ' disabled') + '> Cloud sync' + (configured ? '' : ' (needs setup first)') + '</label></div>');
   var cb = $('accCloudSync');
   if (cb && configured) cb.addEventListener('change', function () { settings.cloudSync = cb.checked; saveSettings(); });
-  var eb = $('btnEmailLogin'), gb = $('btnGoogleLogin');
-  if (eb && configured) eb.addEventListener('click', function () { if (sync) sync.syncNow(); });
-  if (gb && configured) gb.addEventListener('click', function () { if (sync) sync.syncNow(); });
+  // Sign-in buttons stay disabled until real auth is implemented (v4.1 audit).
 }
 
 /* ---------------- help / how to use (v1.2) ---------------- */
@@ -1948,8 +2111,9 @@ function renderHelp() {
     '<h2>6. Free Write and the Grammar Coach (English)</h2><div class="card">' +
     '<p>In <strong>Free Write</strong> you write your own English. The coach underlines nothing in your text but lists every issue on the right: click an issue to see a simple explanation and a one-click <strong>Fix</strong>. Your Grammar Score and the <strong>rules you break most often</strong> are remembered and shown there and in Statistics.</p></div>' +
 
-    '<h2>7. Speed Tests</h2><div class="card">' +
-    '<p>Both tracks have <strong>1, 2 and 5 minute</strong> timed tests (sidebar → Speed Test). Type as much as you can before the time ends; the result is saved in Statistics.</p></div>' +
+    '<h2>7. Speed Tests — Monkeytype style (v4.1)</h2><div class="card">' +
+    '<p>Sidebar → Speed Test. Pick a mode from the bar: <strong>Time</strong> (15/30/60/120 seconds or your own), <strong>Words</strong> (10/25/50/100 words), <strong>Paragraph</strong> (full paragraphs), <strong>Letters</strong> (letter drills), <strong>Custom</strong> (your own text) or the <strong>Junior Clerk</strong> exam. Punctuation and Numbers can be switched on for Time/Words tests. The same mode bar is on the test screen itself, so you can change mode without going back.</p>' +
+    '<p>The <strong>live WPM bar stays fixed at the top</strong> while you type — it never hides when the text scrolls down. The word you are typing is highlighted, a wrong word is underlined red only while the mistake is still there, and the result shows WPM, accuracy, consistency and your speed graph. Results are saved in Statistics.</p></div>' +
 
     '<h2>8. Sounds</h2><div class="card">' +
     '<p>The app can play a soft keyboard <strong>click</strong> for each correct key, a gentle <strong>error sound</strong> for a wrong key, and a small chime when a session is counted. Turn them on or off and set the volume in <strong>Settings</strong>.</p></div>' +
@@ -2048,6 +2212,8 @@ function renderSettings() {
   });
   if (hasBridge) {
     $('btnExportData').addEventListener('click', function () {
+      persistTypedNow();
+      var api3 = profileApi(); if (api3 && api3.flush) api3.flush();
       window.numiData.exportData().then(function (ok) {
         $('backupMsg').textContent = ok ? 'Progress exported.' : 'Export cancelled.';
       });
@@ -2055,7 +2221,7 @@ function renderSettings() {
     $('btnImportData').addEventListener('click', function () {
       showConfirm('Import progress?', 'Importing replaces ALL current progress and history on this PC with the imported file. Your current data is backed up automatically first.', 'Import', function () {
         window.numiData.importData().then(function (res) {
-          if (res && res.ok) { $('backupMsg').textContent = 'Progress imported — restarting the app view…'; setTimeout(function () { location.reload(); }, 600); }
+          if (res && res.ok) { $('backupMsg').textContent = 'Progress imported — restarting the app view…'; window._numiNoPersist = true; setTimeout(function () { location.reload(); }, 600); }
           else if (res && res.canceled) { $('backupMsg').textContent = 'Import cancelled.'; }
           else { $('backupMsg').textContent = 'Import failed: ' + ((res && res.error) || 'unknown error.'); }
         });
@@ -2066,6 +2232,9 @@ function renderSettings() {
     if (typeof window !== 'undefined' && window.numiUpdate) {
       window.numiUpdate.check();
       $('updateMsg').textContent = 'Checking… if an update is available, a message will appear here in the app.';
+      if (window.numiUpdate.onNone) window.numiUpdate.onNone(function () {
+        var um = $('updateMsg'); if (um) um.textContent = 'You are on the latest version (or update server unreachable).';
+      });
     } else {
       $('updateMsg').textContent = 'Update checks work in the installed app.';
     }
@@ -2126,11 +2295,15 @@ if (typeof window !== 'undefined' && window.numiQuick) {
   window.numiQuick.on(function () {
     if (!track) setTrack('en');
     if (currentScreen === 'typing' && S && !S.finished) return;
+    if (!$('resultModal').classList.contains('hidden') || !$('confirmModal').classList.contains('hidden')) return;
     startTimedTest(30);
   });
 }
 applySettings();
 applySoundSettings();
+window.addEventListener('resize', function () {
+  if (currentScreen === 'typing' && S) { queueCaretMove(); positionGhostCaret(true); }
+});
 refreshNav();
 renderHome();
 initUpdateBanner();
