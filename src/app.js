@@ -489,7 +489,6 @@ function buildTypeDom() {
   S._refEl = r; S._typedEl = t; S._refSpans = spans; S._typedSpans = [];
   S._cursorEl = null; S._placeholderEl = null; S._rendered = null;
   S._correct = 0; S._errors = 0; S._curIdx = null; S._domTarget = target;
-  S._everWrong = []; for (var w = 0; w < target.length; w++) S._everWrong.push(false);
   S._ghostIdx = -1; positionGhostCaret(true);
   return true;
 }
@@ -521,8 +520,8 @@ function renderTyping() {
   for (i = p; i < typed.length; i++) {
     sp = document.createElement('span');
     var okc = i < target.length && typed[i] === target[i];
-    if (!okc && i < target.length) S._everWrong[i] = true; // v2.0: remember corrected chars
-    var cls2 = okc ? (S._everWrong[i] ? 'ok fixed' : 'ok') : 'bad';
+    // v4.0.1: red only while wrong — a corrected char is plain 'ok' again.
+    var cls2 = okc ? 'ok' : 'bad';
     sp.className = 'ch ' + cls2;
     sp.textContent = typed[i];
     t.appendChild(sp);
@@ -559,14 +558,14 @@ function renderTyping() {
 }
 // v3.0 word-level error tint (Monkeytype style): when a word is finished
 // — its closing space typed, or the text ends — the WHOLE word is tinted
-// if any letter in it was ever wrong. The flow never stops; the user just
+// while any letter in it is currently wrong (v4.0.1: correcting the word
+// removes the tint; it is not kept for words that were once wrong). The flow never stops; the user just
 // sees which words went wrong. Only the current word and the most recent
 // completed word are touched per keystroke, so the keystroke path stays
 // light. The tint is paint-only (underline / background on Latin text),
 // never a box property — Urdu Nastaliq shaping is unaffected.
 function refSpanClass(i, typed) {
-  if (i < typed.length) return typed[i] === S.target[i] ? (S._everWrong[i] ? 'ok fixed' : 'ok') : 'bad';
-  return i === typed.length ? 'cur' : 'todo';
+  return TypingEngine.charMark(S.target, typed, i);
 }
 function paintWord(start, end, typed, bad) {
   for (var i = start; i < end; i++) {
@@ -593,8 +592,7 @@ function updateWordTint(typed) {
   var wStart = sp - 1;
   while (wStart > 0 && target[wStart - 1] !== ' ') wStart--;
   if (sp === target.length) wStart = curStart;
-  var bad = false;
-  for (var i = wStart; i < sp && i < target.length; i++) if (S._everWrong[i]) { bad = true; break; }
+  var bad = TypingEngine.wordHasError(target, typed, wStart, Math.min(sp, target.length));
   paintWord(wStart, Math.min(sp, target.length), typed, bad);
 }
 function updateLiveBar() {
@@ -1967,7 +1965,7 @@ function renderHelp() {
 
     '<h2>11. Endless Mode — the newspaper loop</h2><div class="card">' +
     '<p><strong>Endless Mode</strong> (in the sidebar) gives you newspaper-style paragraphs — news, sports, weather, city life, science and business — in an endless loop. The moment you finish one paragraph, the next loads by itself. The clock never resets between paragraphs, and the bar at the top always shows your <strong>live session WPM</strong>, accuracy and time, Monkeytype style.</p>' +
-    '<p>A word that contains a mistake is underlined in red when you finish it, so you can see which words went wrong without stopping. When you have had enough, press <strong>End Session</strong>: you get a full report with your session speed graph, a paragraph-by-paragraph breakdown and your wrong keys. A session counts in Statistics once you have typed at least 50 characters.</p></div>' +
+    '<p>A word that still contains a mistake is underlined in red when you finish it. Go back and fix the word and the red mark disappears. When you have had enough, press <strong>End Session</strong>: you get a full report with your session speed graph, a paragraph-by-paragraph breakdown and your wrong keys. A session counts in Statistics once you have typed at least 50 characters.</p></div>' +
 
     '<h2>12. Junior Clerk — exam preparation (English)</h2><div class="card">' +
     '<p><strong>Junior Clerk</strong> (in the sidebar, English track) is a practice pack for government Junior Clerk (BPS-11) typing tests. It holds real office documents: job and leave applications, an office memorandum, an office order, a circular, meeting minutes, an official email and test passages — click any document to type it like a normal practice text.</p>' +

@@ -322,7 +322,6 @@ label { font-size: var(--fs-base); }
 .type-text .ch.bad { color: var(--err); background: var(--err-bg); text-decoration: underline; text-decoration-color: var(--err); }
 .type-text .ch.cur { background: transparent; box-shadow: none; }
 .type-text .ch.todo { color: var(--muted); }
-.type-text .ch.fixed { color: var(--warn); }
 .urdu-text { font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", "Segoe UI", serif; line-height: 2.2; }
 /* v2.0.1 URDU FIX: Nastaliq shapes at WORD level. Any box property on the
    per-character spans (padding, border-radius, background) forces each
@@ -550,7 +549,8 @@ body.mica .card, body.mica .panel { background: color-mix(in srgb, var(--surface
   background: var(--ok); margin-right: 5px; vertical-align: 1px;
   animation: blink 1.6s steps(1) infinite;
 }
-/* v3.0 word tint: a finished word that contained any mistake is marked
+/* v3.0 word tint (v4.0.1: only while the mistake is still there —
+   correcting the word removes it): a finished word with a mistake is marked
    as a whole. Paint-only properties (underline everywhere; background
    only on non-Urdu text) — box properties would break Nastaliq shaping,
    exactly as the v2.0.1 fix established. */

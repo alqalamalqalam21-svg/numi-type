@@ -57,6 +57,23 @@ function computeStats(target, typed, seconds) {
   };
 }
 
+// v4.0.1 red-mark rule (user report): a character/word is marked red
+// ONLY while it is currently wrong. Backspace + correct it and the mark
+// is gone — no permanent "was once wrong" tint. Pure functions of the
+// current target/typed strings, shared by every typing mode and tests.
+function charMark(target, typed, i) {
+  target = String(target); typed = String(typed);
+  if (i >= typed.length) return i === typed.length ? 'cur' : 'todo';
+  return typed[i] === target[i] ? 'ok' : 'bad';
+}
+function wordHasError(target, typed, start, end) {
+  target = String(target); typed = String(typed);
+  for (var i = start; i < end && i < typed.length; i++) {
+    if (typed[i] !== target[i]) return true;
+  }
+  return false;
+}
+
 // Split a long text into pages of roughly `wordsPerPage` words.
 // Splits on whitespace; for Urdu the same rule works (words are space separated).
 function splitIntoPages(text, wordsPerPage) {
@@ -424,7 +441,9 @@ var TypingEngine = {
   clerkVerdict: clerkVerdict,
   generateWords: generateWords,
   lessonStars: lessonStars,
-  profileStats: profileStats
+  profileStats: profileStats,
+  charMark: charMark,
+  wordHasError: wordHasError
 };
 
 // v2.0 deep analytics. keyLog entries: { t: ms since session start,
